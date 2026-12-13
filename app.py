@@ -115,6 +115,13 @@ def database():
         assists INTEGER NOT NULL,
         note TEXT NOT NULL DEFAULT ''
     )""")
+    connection.execute("""CREATE TABLE IF NOT EXISTS snapshots (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        season TEXT NOT NULL,
+        label TEXT NOT NULL,
+        rows TEXT NOT NULL,
+        imported_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+    )""")
     connection.commit()
     return connection
 
@@ -154,6 +161,66 @@ class DevelopmentEntry(BaseModel):
     goals: int = Field(ge=0, le=20)
     assists: int = Field(ge=0, le=20)
     note: str = Field(default="", max_length=500)
+
+
+class SnapshotPlayer(BaseModel):
+    name: str = Field(min_length=1, max_length=100)
+    minutes: int = Field(ge=0)
+    goals: int = Field(ge=0)
+    assists: int = Field(ge=0)
+
+
+class Snapshot(BaseModel):
+    season: str = Field(min_length=4, max_length=20)
+    label: str = Field(min_length=1, max_length=100)
+    players: list[SnapshotPlayer] = Field(min_length=1, max_length=1000)
+
+
+@app.post("/api/snapshots", status_code=201)
+def import_snapshot(snapshot: Snapshot):
+    known = set(catalogue()[2])
+    matched = {player.name: player.model_dump() for player in snapshot.players if player.name in known}
+    if not matched:
+        raise HTTPException(422, "No player names matched the current watchlist catalogue")
+    with database() as db:
+        cursor = db.execute("INSERT INTO snapshots(season,label,rows) VALUES(?,?,?)", (snapshot.season.strip(), snapshot.label.strip(), json.dumps(matched)))
+        db.commit()
+    return {"id": cursor.lastrowid, "matched": len(matched), "unmatched": len(snapshot.players) - len(matched)}
+
+
+@app.get("/api/monitoring")
+def monitoring(season: str = ""):
+    with database() as db:
+        snapshots = db.execute("SELECT * FROM snapshots WHERE (?='' OR season=?) ORDER BY id DESC", (season, season)).fetchall()
+        watched = [row["player"] for row in db.execute("SELECT player FROM watchlist ORDER BY player").fetchall()]
+    history = [{"id": row["id"], "season": row["season"], "label": row["label"], "imported_at": row["imported_at"], "player_count": len(json.loads(row["rows"]))} for row in snapshots]
+    if not snapshots:
+        return {"snapshots": history, "changes": [], "message": "Import a dated player-stat snapshot to start monitoring."}
+    latest = snapshots[0]
+    prior = next((row for row in snapshots[1:] if row["season"] == latest["season"]), None)
+    current_rows = json.loads(latest["rows"])
+    prior_rows = json.loads(prior["rows"]) if prior else {}
+    changes = []
+    for name in watched:
+        current = current_rows.get(name)
+        previous = prior_rows.get(name)
+        if current is None:
+            continue
+        changes.append({"name": name, "current": current, "previous": previous, "delta": {key: current[key] - previous[key] for key in ("minutes", "goals", "assists")} if previous else None})
+    return {"snapshots": history, "season": latest["season"], "latest": latest["label"], "previous": prior["label"] if prior else None, "changes": changes, "message": "Changes compare cumulative totals between the latest two snapshots in the same season." if prior else "Import another snapshot for the same season to see changes."}
+
+
+@app.get("/monitoring/report", response_class=HTMLResponse)
+def monitoring_report(season: str = ""):
+    result = monitoring(season)
+    safe = html.escape
+    lines = []
+    for change in result["changes"]:
+        delta = change["delta"]
+        movement = "No prior snapshot" if delta is None else f"{delta['minutes']:+} minutes · {delta['goals']:+} goals · {delta['assists']:+} assists"
+        lines.append(f"<tr><td>{safe(change['name'])}</td><td>{safe(movement)}</td></tr>")
+    rows = "".join(lines) or "<tr><td colspan='2'>No watchlisted players appear in this snapshot.</td></tr>"
+    return f"""<!doctype html><html lang='en'><head><meta charset='utf-8'><title>Halfspace watchlist update</title><style>body{{font-family:Arial,sans-serif;background:#f2f1e9;color:#171d1b}}main{{max-width:780px;background:white;border:3px solid #171d1b;box-shadow:8px 8px #171d1b;margin:40px auto;padding:36px}}h1{{font-size:42px;text-transform:uppercase}}.tag{{font-size:11px;letter-spacing:2px;font-weight:900;color:#47704c}}table{{width:100%;border-collapse:collapse}}th,td{{text-align:left;padding:14px;border-bottom:1px solid #ccd7c8}}button{{background:#c6fc63;border:2px solid #171d1b;padding:10px;font-weight:900}}@media print{{body{{background:white}}main{{border:0;box-shadow:none;margin:0}}button{{display:none}}}}</style></head><body><main><div class='tag'>HALFSPACE · WATCHLIST INTELLIGENCE</div><h1>Player updates</h1><p>{safe(result.get('season','No season'))} · Latest: {safe(result.get('latest','No snapshot'))} · Prior: {safe(result.get('previous') or 'None')}</p><p>{safe(result['message'])}</p><table><thead><tr><th>Player</th><th>Change</th></tr></thead><tbody>{rows}</tbody></table><p><button onclick='window.print()'>Print / save PDF</button></p></main></body></html>"""
 
 
 @app.get("/api/development")

@@ -42,6 +42,8 @@ Run the API checks with `python -m pip install -r requirements-dev.txt` and `pyt
 - Build a recruitment workspace that combines an adjustable shortlist, candidate comparison, and squad placement.
 - Log or import personal match totals and track your own development over time, with clearly labeled reference rates.
 - Export or import saved workspaces as JSON files to hand a research screen to another analyst.
+- Import dated player-stat CSV snapshots and inspect watchlist changes against the prior snapshot from the same season; export a printable update report.
 
 The data is a fixed 2024/25 snapshot. Rankings describe statistical similarity within that dataset, not future performance or transfer value.
 The NWSL view uses different season summaries and does not use the Premier League similarity models. See [public data notes](data/PUBLIC_DATA.md) for coverage and attribution.
+Updates require imported snapshots with `Player Name,Minutes,Goals,Assists` columns. The app does not claim a live feed when no current data is available.
