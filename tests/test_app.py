@@ -25,6 +25,21 @@ def test_rankings_and_women_are_separate():
     assert all(player["age"] <= 23 and player["minutes"] >= 900 for player in women["results"])
 
 
+def test_squad_assessment_identifies_lowest_scoring_role():
+    client = TestClient(service.app)
+    defenders = client.post("/api/rankings", json={"position": "DEF", "min_minutes": 450, "limit": 100}).json()["results"]
+    strongest, weakest = defenders[0], defenders[-1]
+    slots = [{"slot": 0, "position": "DEF", "player": strongest["name"]},
+             {"slot": 1, "position": "DEF", "player": weakest["name"]}]
+    assessed = client.post("/api/squad-assessment", json={"slots": slots})
+    assert assessed.status_code == 200
+    positions = assessed.json()["positions"]
+    assert positions[0]["player"] == weakest["name"]
+    assert positions[0]["score"] <= positions[1]["score"]
+    assert all(candidate["name"] not in {strongest["name"], weakest["name"]} for candidate in positions[0]["alternatives"])
+    assert client.post("/api/squad-assessment", json={"slots": [{"slot": 0, "position": "FWD", "player": strongest["name"]}]}).status_code == 422
+
+
 def test_saved_research_and_report_escape(tmp_path, monkeypatch):
     monkeypatch.setattr(service, "DB", tmp_path / "test.db")
     monkeypatch.setenv("THESYS_API_KEY", "")

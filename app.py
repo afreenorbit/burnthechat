@@ -145,6 +145,16 @@ class RankingRequest(BaseModel):
     limit: int = Field(default=20, ge=1, le=100)
 
 
+class SquadSlot(BaseModel):
+    slot: int = Field(ge=0, le=10)
+    position: str
+    player: str = Field(min_length=1, max_length=100)
+
+
+class SquadAssessmentRequest(BaseModel):
+    slots: list[SquadSlot] = Field(max_length=11)
+
+
 class PlayerNote(BaseModel):
     body: str = Field(default="", max_length=10000)
 
@@ -365,6 +375,30 @@ def rankings(request: RankingRequest):
         return rank_players(metadata, stats, request.position, request.min_minutes, request.max_minutes, request.weights, request.limit, number)
     except ValueError as error:
         raise HTTPException(422, str(error)) from error
+
+
+@app.post("/api/squad-assessment")
+def squad_assessment(request: SquadAssessmentRequest):
+    metadata, stats, _, _ = catalogue()
+    known = {row["Player Name"]: row for row in metadata}
+    if len({slot.slot for slot in request.slots}) != len(request.slots):
+        raise HTTPException(422, "Each squad position can be assigned once")
+    for slot in request.slots:
+        if slot.position not in PRESETS or slot.player not in known or known[slot.player]["Position"] != slot.position:
+            raise HTTPException(422, "Choose a player from the assigned position")
+    assigned = {slot.player for slot in request.slots}
+    ranked = {position: rank_players(metadata, stats, position, 450, 0, {}, len(metadata), number)["results"] for position in {slot.position for slot in request.slots}}
+    output = []
+    for slot in request.slots:
+        peers = ranked[slot.position]
+        profile = next((row for row in peers if row["name"] == slot.player), None)
+        alternatives = [row for row in peers if row["name"] not in assigned][:3]
+        output.append({"slot": slot.slot, "position": slot.position, "player": slot.player,
+                       "score": profile["score"] if profile else None,
+                       "minutes": profile["minutes"] if profile else int(number(stats.get(slot.player, {}).get("Minutes")) or 0),
+                       "alternatives": [{"name": row["name"], "club": row["club"], "score": row["score"]} for row in alternatives]})
+    output.sort(key=lambda row: (row["score"] is None, row["score"] if row["score"] is not None else 101))
+    return {"positions": output, "method": "Squad scores are weighted per-90 percentiles within position for players with at least 450 minutes. They reflect recorded performance, not tactical chemistry or transfer value."}
 
 
 def quoted(value: str) -> str:
