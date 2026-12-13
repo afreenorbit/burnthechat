@@ -4,12 +4,15 @@ import { createLibrary, defineComponent, Renderer } from '@openuidev/react-lang'
 import { z } from 'zod/v4';
 
 type Player = { name:string; club:string; position:string; minutes:number; goals:number; assists:number };
-type Detail = { name:string; club:string; position:string; stats:Record<string,number> };
+type Detail = { name:string; club:string; position:string; stats:Record<string,number>; percentiles:Record<string,{percentile:number;per90:number;population:number}> };
 type Match = Player & { model_agreement:number; mean_rank:number; model_scores:Record<string,number> };
 const api = async <T,>(path:string):Promise<T> => { const response=await fetch('/api'+path); if(!response.ok) throw new Error('Could not load this view'); return response.json(); };
 type Draft = { discovery?:{query:string;position:string;selected:string}; comparison?:string[]; tactics?:{formation:string;squad:Record<number,string>}; explainer?:number };
 const draft=():Draft=>(window as Window & {halfspaceDraft?:Draft}).halfspaceDraft||{};
 const saveDraft=(part:Partial<Draft>)=>{(window as Window & {halfspaceDraft?:Draft}).halfspaceDraft={...draft(),...part}};
+const radarMetrics=['Goals','Assists','Progressive Carries','Successful Passes','Tackles','Interceptions'];
+const radarPoint=(index:number,value:number)=>{const angle=-Math.PI/2+index*2*Math.PI/radarMetrics.length;return `${150+Math.cos(angle)*value},${150+Math.sin(angle)*value}`};
+function Radar({details}:{details:(Detail|null)[]}){return <div className="radar-wrap"><svg viewBox="0 0 300 300" role="img" aria-label="Within-position percentile comparison">{[25,50,75,100].map(level=><polygon key={level} points={radarMetrics.map((_,i)=>radarPoint(i,level)).join(' ')} fill="none" stroke="#d3ded1" strokeWidth="1"/>)}{radarMetrics.map((metric,i)=><React.Fragment key={metric}><line x1="150" y1="150" x2={radarPoint(i,100).split(',')[0]} y2={radarPoint(i,100).split(',')[1]} stroke="#d3ded1"/><text x={radarPoint(i,125).split(',')[0]} y={radarPoint(i,125).split(',')[1]} textAnchor="middle" fontSize="9" fill="#263528">{metric.replace('Progressive ','Prog. ').replace('Successful ','Completed ')}</text></React.Fragment>)}{details.map((player,i)=>player&&<polygon key={i} points={radarMetrics.map((metric,index)=>radarPoint(index,player.percentiles[metric]?.percentile||0)).join(' ')} fill={i===0?'#a8ee5690':'#ffae8c90'} stroke={i===0?'#397f38':'#bc5b3b'} strokeWidth="2"/>)}</svg><div className="radar-legend"><span><i/> {details[0]?.name||'Player one'}</span><span><i/> {details[1]?.name||'Player two'}</span></div><p>Each spoke shows a per-90 percentile among players in the same position with 450+ minutes.</p></div>}
 
 const Discovery = defineComponent({
   name:'Discovery',
@@ -34,7 +37,7 @@ const Comparison = defineComponent({
     useEffect(()=>{api<Player[]>('/players?limit=500').then(setAll).catch(()=>{});},[]);
     useEffect(()=>{names.forEach((name,i)=>{if(!name){setDetails(prev=>{const next=[...prev];next[i]=null;return next});return;}api<Detail>('/players/'+encodeURIComponent(name)).then(d=>setDetails(prev=>{const next=[...prev];next[i]=d;return next})).catch(()=>{});});},[names[0],names[1]]);
     const metrics=['Minutes','Goals','Assists','Shots','Shots On Target','Progressive Carries','Successful Passes','Tackles','Interceptions'];
-    return <div className="generated-panel"><h2>{props.title}</h2><div className="generated-controls">{[0,1].map(i=><select key={i} aria-label={`Player ${i+1}`} value={names[i]} onChange={e=>setNames(current=>current.map((n,index)=>index===i?e.target.value:n))}><option value="">Choose player {i+1}</option>{all.map(p=><option key={p.name} value={p.name}>{p.name}</option>)}</select>)}</div><div className="generated-compare"><b>{details[0]?.name||'Player one'}</b><b>Metric</b><b>{details[1]?.name||'Player two'}</b>{metrics.map(m=><React.Fragment key={m}><span>{details[0]?.stats[m]??'—'}</span><span>{m}</span><span>{details[1]?.stats[m]??'—'}</span></React.Fragment>)}</div></div>;
+    return <div className="generated-panel"><h2>{props.title}</h2><div className="generated-controls">{[0,1].map(i=><select key={i} aria-label={`Player ${i+1}`} value={names[i]} onChange={e=>setNames(current=>current.map((n,index)=>index===i?e.target.value:n))}><option value="">Choose player {i+1}</option>{all.map(p=><option key={p.name} value={p.name}>{p.name}</option>)}</select>)}</div><Radar details={details}/><div className="generated-compare"><b>{details[0]?.name||'Player one'}</b><b>Metric</b><b>{details[1]?.name||'Player two'}</b>{metrics.map(m=><React.Fragment key={m}><span>{details[0]?.stats[m]??'—'}</span><span>{m}</span><span>{details[1]?.stats[m]??'—'}</span></React.Fragment>)}</div></div>;
   }
 });
 
