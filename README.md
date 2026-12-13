@@ -35,6 +35,7 @@ npm run build
 - Try formations in the generated tactical board, assign players by position, and inspect ranked candidates for each slot.
 - Compare within-position per-90 percentiles on an interactive radar chart.
 - Filter the 2024/25 Premier League player pool by age where a confident age match exists, and explore a separate 2024 NWSL player view.
+- Keep a central watchlist across workspaces and return to player profiles, notes, and reports.
 
 The data is a fixed 2024/25 snapshot. Rankings describe statistical similarity within that dataset, not future performance or transfer value.
 The NWSL view uses different season summaries and does not use the Premier League similarity models. See [public data notes](data/PUBLIC_DATA.md) for coverage and attribution.
