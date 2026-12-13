@@ -14,6 +14,8 @@ from fastapi import FastAPI, HTTPException, Query
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
+from analysis import METRICS, PRESETS, rank_players
+
 ROOT = Path(__file__).resolve().parent
 DATA = ROOT / "data"
 DB = ROOT / "halfspace.db"
@@ -72,6 +74,28 @@ class Workspace(BaseModel):
 class GenerationRequest(BaseModel):
     objective: str = Field(min_length=3, max_length=500)
     prompt: str = Field(default="", max_length=100000)
+
+
+class RankingRequest(BaseModel):
+    position: str = "MID"
+    min_minutes: int = Field(default=450, ge=1)
+    max_minutes: int = Field(default=0, ge=0)
+    weights: dict[str, float] = Field(default_factory=dict)
+    limit: int = Field(default=20, ge=1, le=100)
+
+
+@app.get("/api/ranking/options")
+def ranking_options():
+    return {"metrics": METRICS, "presets": PRESETS}
+
+
+@app.post("/api/rankings")
+def rankings(request: RankingRequest):
+    metadata, stats, _, _ = catalogue()
+    try:
+        return rank_players(metadata, stats, request.position, request.min_minutes, request.max_minutes, request.weights, request.limit, number)
+    except ValueError as error:
+        raise HTTPException(422, str(error)) from error
 
 
 def quoted(value: str) -> str:
