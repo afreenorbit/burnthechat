@@ -7,7 +7,7 @@ type Player = { name:string; club:string; position:string; minutes:number; goals
 type Detail = { name:string; club:string; position:string; stats:Record<string,number>; percentiles:Record<string,{percentile:number;per90:number;population:number}> };
 type Match = Player & { model_agreement:number; mean_rank:number; model_scores:Record<string,number> };
 const api = async <T,>(path:string):Promise<T> => { const response=await fetch('/api'+path); if(!response.ok) throw new Error('Could not load this view'); return response.json(); };
-type Draft = { discovery?:{query:string;position:string;selected:string}; comparison?:string[]; tactics?:{formation:string;squad:Record<number,string>}; explainer?:number };
+type Draft = { discovery?:{query:string;position:string;selected:string}; comparison?:string[]; tactics?:{formation:string;squad:Record<number,string>}; ranking?:{position:string;minutes:number;weights:Record<string,number>}; explainer?:number };
 const draft=():Draft=>(window as Window & {halfspaceDraft?:Draft}).halfspaceDraft||{};
 const saveDraft=(part:Partial<Draft>)=>{(window as Window & {halfspaceDraft?:Draft}).halfspaceDraft={...draft(),...part}};
 const radarMetrics=['Goals','Assists','Progressive Carries','Successful Passes','Tackles','Interceptions'];
@@ -28,6 +28,17 @@ const Discovery = defineComponent({
   }
 });
 
+const Ranking = defineComponent({
+  name:'Ranking', description:'Interactive recruitment ranking with adjustable statistical priorities and evidence. Use in squad rebuilds, player recruitment, and talent searches.',
+  props:z.object({title:z.string(),position:z.enum(['GKP','DEF','MID','FWD'])}),
+  component:({props})=>{
+    const [position,setPosition]=useState(draft().ranking?.position||props.position);const [minutes,setMinutes]=useState(draft().ranking?.minutes||900);const [weights,setWeights]=useState<Record<string,number>>(draft().ranking?.weights||{});const [options,setOptions]=useState<{metrics:Record<string,string>;presets:Record<string,Record<string,number>>}|null>(null);const [results,setResults]=useState<Array<{name:string;club:string;score:number;evidence:Array<{metric:string;per90:number;percentile:number}>}>>([]);
+    useEffect(()=>{api<{metrics:Record<string,string>;presets:Record<string,Record<string,number>>}>('/ranking/options').then(data=>{setOptions(data);if(!Object.keys(weights).length)setWeights(data.presets[position])}).catch(()=>{})},[]);
+    useEffect(()=>{if(!Object.keys(weights).length)return;saveDraft({ranking:{position,minutes,weights}});fetch('/api/rankings',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({position,min_minutes:minutes,weights,limit:8})}).then(r=>r.json()).then(data=>setResults(data.results||[])).catch(()=>setResults([]))},[position,minutes,weights]);
+    return <div className="generated-panel"><div className="generated-heading"><div><h2>{props.title}</h2><p>Adjust priorities. Click a candidate to compare.</p></div><select aria-label="Recruitment position" value={position} onChange={e=>{const role=e.target.value;setPosition(role);if(options)setWeights(options.presets[role])}}>{['GKP','DEF','MID','FWD'].map(role=><option key={role}>{role}</option>)}</select></div><div className="generated-controls"><select aria-label="Minimum minutes" value={minutes} onChange={e=>setMinutes(Number(e.target.value))}>{[450,900,1800].map(value=><option key={value} value={value}>{value}+ minutes</option>)}</select></div><div className="recruit-weights">{options&&Object.entries(options.metrics).map(([metric,label])=><label key={metric}><span>{label}<b>{weights[metric]||0}</b></span><input type="range" min="0" max="5" value={weights[metric]||0} onChange={e=>setWeights({...weights,[metric]:Number(e.target.value)})}/></label>)}</div><div className="recruit-list">{results.map((row,i)=><button key={row.name} onClick={()=>window.dispatchEvent(new CustomEvent('halfspace-candidate',{detail:row.name}))}><span className="recruit-rank">{String(i+1).padStart(2,'0')}</span><span><b>{row.name}</b><small>{row.club} · {row.evidence[0]?.metric} {row.evidence[0]?.per90}/90</small></span><strong>{row.score}</strong></button>)}</div><p className="recruit-foot">Scores are weighted percentiles within this position and season. They do not estimate transfer fees.</p></div>;
+  }
+});
+
 const Comparison = defineComponent({
   name:'Comparison', description:'Two-player interactive statistical comparison. Use for compare requests.',
   props:z.object({ title:z.string(), first:z.string().optional(), second:z.string().optional() }),
@@ -35,6 +46,7 @@ const Comparison = defineComponent({
     const [all,setAll]=useState<Player[]>([]); const [names,setNames]=useState(draft().comparison||[props.first||'',props.second||'']); const [details,setDetails]=useState<(Detail|null)[]>([null,null]);
     useEffect(()=>saveDraft({comparison:names}),[names]);
     useEffect(()=>{api<Player[]>('/players?limit=500').then(setAll).catch(()=>{});},[]);
+    useEffect(()=>{const listener=(event:Event)=>{const candidate=(event as CustomEvent<string>).detail;setNames(current=>current[0]===candidate||current[1]===candidate?current:current[0]?[current[0],candidate]:[candidate,''])};window.addEventListener('halfspace-candidate',listener);return()=>window.removeEventListener('halfspace-candidate',listener)},[]);
     useEffect(()=>{names.forEach((name,i)=>{if(!name){setDetails(prev=>{const next=[...prev];next[i]=null;return next});return;}api<Detail>('/players/'+encodeURIComponent(name)).then(d=>setDetails(prev=>{const next=[...prev];next[i]=d;return next})).catch(()=>{});});},[names[0],names[1]]);
     const metrics=['Minutes','Goals','Assists','Shots','Shots On Target','Progressive Carries','Successful Passes','Tackles','Interceptions'];
     return <div className="generated-panel"><h2>{props.title}</h2><div className="generated-controls">{[0,1].map(i=><select key={i} aria-label={`Player ${i+1}`} value={names[i]} onChange={e=>setNames(current=>current.map((n,index)=>index===i?e.target.value:n))}><option value="">Choose player {i+1}</option>{all.map(p=><option key={p.name} value={p.name}>{p.name}</option>)}</select>)}</div><Radar details={details}/><div className="generated-compare"><b>{details[0]?.name||'Player one'}</b><b>Metric</b><b>{details[1]?.name||'Player two'}</b>{metrics.map(m=><React.Fragment key={m}><span>{details[0]?.stats[m]??'—'}</span><span>{m}</span><span>{details[1]?.stats[m]??'—'}</span></React.Fragment>)}</div></div>;
@@ -62,12 +74,12 @@ const Explainer = defineComponent({
 
 const Workspace = defineComponent({
   name:'Workspace',description:'A task-specific football workspace. Always use this as root; fill panels with the tools best suited to the objective.',
-  props:z.object({ title:z.string(), subtitle:z.string(), panels:z.array(z.union([Discovery.ref,Comparison.ref,Tactics.ref,Explainer.ref])) }),
+  props:z.object({ title:z.string(), subtitle:z.string(), panels:z.array(z.union([Discovery.ref,Ranking.ref,Comparison.ref,Tactics.ref,Explainer.ref])) }),
   component:({props,renderNode})=><div className="generated-workspace"><div className="generated-banner"><div className="eyebrow">BUILT FOR YOUR OBJECTIVE</div><h1>{props.title}</h1><p>{props.subtitle}</p></div><div className="generated-grid">{props.panels.map((panel,i)=><React.Fragment key={i}>{renderNode(panel)}</React.Fragment>)}</div></div>
 });
 
-const library=createLibrary({root:'Workspace',components:[Workspace,Discovery,Comparison,Tactics,Explainer]});
-const examples=['Find a replacement for Bukayo Saka','Compare Mohamed Salah and Cole Palmer','Build a 4-3-3 squad','Explain the false nine role'];
+const library=createLibrary({root:'Workspace',components:[Workspace,Discovery,Ranking,Comparison,Tactics,Explainer]});
+const examples=['Rebuild my club midfield','Find a replacement for Bukayo Saka','Compare Mohamed Salah and Cole Palmer','Explain the false nine role'];
 
 function App(){const [objective,setObjective]=useState('');const [program,setProgram]=useState('');const [loading,setLoading]=useState(false);const [error,setError]=useState('');const [mode,setMode]=useState('');
   useEffect(()=>{const listener=(event:Event)=>{const saved=(event as CustomEvent).detail;(window as Window & {halfspaceDraft?:Draft}).halfspaceDraft=saved.interactive||{};setObjective(saved.objective||'');setProgram(saved.program||'');setMode(saved.mode||'saved')};window.addEventListener('halfspace-open-generated',listener);return()=>window.removeEventListener('halfspace-open-generated',listener)},[]);

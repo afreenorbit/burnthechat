@@ -31,6 +31,8 @@ def test_saved_research_and_report_escape(tmp_path, monkeypatch):
     client = TestClient(service.app)
     generated = client.post("/api/generate", json={"objective": "Build a 4-3-3 squad"}).json()
     assert generated["mode"] == "local" and "Tactics(" in generated["program"]
+    recruitment = client.post("/api/generate", json={"objective": "Rebuild my club midfield"}).json()
+    assert all(component in recruitment["program"] for component in ("Ranking(", "Comparison(", "Tactics("))
     saved = client.post("/api/workspaces", json={"title": "My board", "kind": "generated", "state": generated})
     assert saved.status_code == 201
     assert client.get("/api/workspaces").json()[0]["title"] == "My board"
