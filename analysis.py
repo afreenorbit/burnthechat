@@ -67,3 +67,27 @@ def rank_players(metadata, stats, position, minimum_minutes, maximum_minutes, we
         row["evidence"] = sorted(({"metric": METRICS[metric], "per90": row["rates"][metric], "percentile": percentiles[metric]} for metric in active), key=lambda item: item["percentile"], reverse=True)[:3]
     rows.sort(key=lambda row: (-row["score"], -row["minutes"], row["name"]))
     return {"population": len(rows), "weights": weights, "results": rows[:limit], "method": "Weighted average of within-position percentiles. Counting statistics are divided by minutes and shown per 90. This describes recorded performance, not future ability."}
+
+
+def profile_percentiles(name, metadata, stats, number):
+    profile = next((row for row in metadata if row["Player Name"] == name), None)
+    if profile is None:
+        return {}
+    peers = [row for row in metadata if row["Position"] == profile["Position"] and (number(stats.get(row["Player Name"], {}).get("Minutes")) or 0) >= 450]
+    output = {}
+    for metric in METRICS:
+        values = []
+        target = None
+        for peer in peers:
+            player_name = peer["Player Name"]
+            row = stats.get(player_name, {})
+            minutes = number(row.get("Minutes")) or 0
+            raw = number(row.get(metric))
+            if minutes and raw is not None:
+                rate = raw * 90 / minutes
+                values.append(rate)
+                if player_name == name:
+                    target = rate
+        if target is not None and values:
+            output[metric] = {"percentile": round(100 * sum(value <= target for value in values) / len(values)), "per90": round(target, 2), "population": len(values)}
+    return output

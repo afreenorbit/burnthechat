@@ -16,7 +16,7 @@ from fastapi.responses import FileResponse, HTMLResponse
 from pydantic import BaseModel, Field
 from dotenv import load_dotenv
 
-from analysis import METRICS, PRESETS, rank_players
+from analysis import METRICS, PRESETS, profile_percentiles, rank_players
 
 ROOT = Path(__file__).resolve().parent
 load_dotenv(ROOT / ".env")
@@ -234,7 +234,7 @@ def player(name: str):
         raise HTTPException(404, "Player not found")
     index = names.index(name)
     row = stats.get(name, {})
-    return {"name": name, "club": metadata[index]["Club"], "position": metadata[index]["Position"], "stats": {key: number(value) for key, value in row.items() if key not in ("Player Name", "Club", "Nationality", "Position") and number(value) is not None}}
+    return {"name": name, "club": metadata[index]["Club"], "position": metadata[index]["Position"], "stats": {key: number(value) for key, value in row.items() if key not in ("Player Name", "Club", "Nationality", "Position") and number(value) is not None}, "percentiles": profile_percentiles(name, metadata, stats, number)}
 
 
 @app.get("/api/players/{name}/similar")
