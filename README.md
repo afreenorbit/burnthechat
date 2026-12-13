@@ -13,7 +13,7 @@ Open http://127.0.0.1:8000. The app uses a local 2024/25 Premier League player d
 
 ## OpenUI workspaces
 
-The **Create** screen uses an OpenUI component library to render task-specific discovery, comparison, tactics, and learning screens. It works locally with an intent-based composer. To enable model-generated OpenUI Lang, set `THESYS_API_KEY` on the server. You can optionally set `THESYS_MODEL`; the default is `openai/gpt-4.1-mini`.
+The **Create** screen uses an OpenUI component library to render task-specific discovery, comparison, tactics, and learning screens. It works locally with an intent-based composer. To enable model-generated OpenUI Lang, set `THESYS_API_KEY` on the server or in a local `.env` file. You can optionally set `THESYS_MODEL`; the default is `google/gemini-3.5-flash-free`.
 
 To rebuild the browser bundle after changing the OpenUI components:
 
@@ -31,5 +31,6 @@ npm run build
 - Compare two players across their recorded statistics.
 - Save discovery workspaces and watchlists; reopen or delete them later.
 - Build position-specific rankings with adjustable metric weights, per-90 evidence, and low-minute filters; save the brief to your library.
+- Keep player-specific scouting notes and open a printable report with per-90 evidence and model consensus.
 
 The data is a fixed 2024/25 snapshot. Rankings describe statistical similarity within that dataset, not future performance or transfer value.
