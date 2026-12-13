@@ -24,6 +24,8 @@ npm run typecheck
 npm run build
 ```
 
+Run the API checks with `python -m pip install -r requirements-dev.txt` and `python -m pytest -q`. GitHub Actions runs these checks and rebuilds the OpenUI bundle on pushes to `main`.
+
 ## Current scope
 
 - Search and filter players by name, club, position, and minutes.
