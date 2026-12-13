@@ -100,3 +100,14 @@ def test_demo_pack_populates_empty_screens_without_duplicates(tmp_path, monkeypa
     assert len(client.get("/api/development?player=Demo%20Player").json()) == 3
     workspaces = client.get("/api/workspaces").json()
     assert len(workspaces) == 1 and workspaces[0]["state"]["mode"] == "demo"
+
+
+def test_current_championship_data_has_provenance_and_age_filter():
+    client = TestClient(service.app)
+    result = client.get("/api/championship?max_age=23&min_minutes=450").json()
+    assert result["source"] == "11footy" and result["license"] == "CC BY-NC 4.0"
+    assert result["population"] > 0
+    assert all(row["age"] <= 23 and row["minutes"] >= 450 for row in result["results"])
+    assert all(result["results"][i]["contributions_per90"] >= result["results"][i + 1]["contributions_per90"] for i in range(len(result["results"]) - 1))
+    pulse = client.get("/api/league-pulse").json()
+    assert pulse["matches"] and pulse["built_at"] == result["built_at"]

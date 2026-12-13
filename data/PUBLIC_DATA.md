@@ -9,6 +9,16 @@ The app keeps leagues and seasons separate. Some Premier League names could
 not be matched confidently and have no age filter value. The NWSL dataset has
 different available metrics and has no trained similarity embeddings here.
 
+`championship_current.csv`, `championship_matches.csv`, and
+`championship_release.json` are compact extracts from
+[11footy](https://github.com/fm-devlab/11footy-dataset), licensed
+[CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/). Credit:
+**11footy**. This dataset is for non-commercial use. The refresh script
+downloads the latest release and rewrites these extracts. Its release timestamp
+is shown in the app; the data is not a real-time feed. Championship scouting
+rates use this dataset's season totals and are kept separate from the Premier
+League similarity models. Match rows are included only to show recent results.
+
 MIT license notice for ISAR data: Copyright (c) 2020 Ryan Elmore. Permission
 is hereby granted, free of charge, to any person obtaining a copy of this
 software and associated documentation files (the "Software"), to deal in the

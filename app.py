@@ -70,6 +70,48 @@ def women_catalogue():
         return list(csv.DictReader(file))
 
 
+def championship_data():
+    with (DATA / "championship_current.csv").open(encoding="utf-8", newline="") as file:
+        players = list(csv.DictReader(file))
+    with (DATA / "championship_matches.csv").open(encoding="utf-8", newline="") as file:
+        matches = list(csv.DictReader(file))
+    release = json.loads((DATA / "championship_release.json").read_text(encoding="utf-8"))
+    return players, matches, release
+
+
+@app.get("/api/championship")
+def championship_players(position: str = "", max_age: int = Query(0, ge=0), min_minutes: int = Query(450, ge=0), sort: str = "contributions"):
+    if sort not in ("contributions", "goals", "assists", "minutes"):
+        raise HTTPException(422, "Choose a supported ranking")
+    players, _, release = championship_data()
+    year = int(release["built_at"][:4])
+    output = []
+    for row in players:
+        minutes = int(row["minutes"] or 0)
+        if minutes < min_minutes or position and row["position"] != position:
+            continue
+        birth = row["birth_date"]
+        age = year - int(birth[:4]) - (release["built_at"][5:10] < birth[5:10]) if len(birth) >= 10 else None
+        if max_age and (age is None or age > max_age):
+            continue
+        goals, assists = int(row["goals"] or 0), int(row["assists"] or 0)
+        output.append({"name": row["name"], "club": row["club"], "position": row["position"], "age": age,
+                       "minutes": minutes, "goals": goals, "assists": assists,
+                       "goals_per90": round(goals * 90 / minutes, 2), "assists_per90": round(assists * 90 / minutes, 2),
+                       "contributions_per90": round((goals + assists) * 90 / minutes, 2)})
+    key = {"contributions": "contributions_per90", "goals": "goals_per90", "assists": "assists_per90", "minutes": "minutes"}[sort]
+    output.sort(key=lambda row: (-row[key], -row["minutes"], row["name"]))
+    return {"season": release["season"], "built_at": release["built_at"], "source": release["source"],
+            "license": release["license"], "population": len(output), "results": output[:100]}
+
+
+@app.get("/api/league-pulse")
+def league_pulse():
+    _, matches, release = championship_data()
+    return {"season": release["season"], "built_at": release["built_at"], "source": release["source"],
+            "matches": matches[:10]}
+
+
 @app.get("/api/women")
 def women_players(q: str = "", position: str = "", club: str = "", max_age: int = Query(0, ge=0), min_minutes: int = Query(450, ge=0), sort: str = "GoalsPer90"):
     metrics = {"GoalsPer90", "AssistsPer90", "XGPer90", "XAPer90"}
