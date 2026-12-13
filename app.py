@@ -241,7 +241,23 @@ def local_program(objective: str) -> str:
         panel = f'panel = Tactics({quoted("Tactical board")}, {quoted(formation)}, {quoted("Choose a position and assign players from the dataset.")})'
         subtitle = "Explore a formation and test player combinations."
     elif any(word in lower for word in ("explain", "learn", "understand", "what is")):
-        panel = f'panel = Explainer({quoted(title)}, {quoted("football concept")}, {quoted("Explore the concept as a sequence of decisions on the pitch.")}, [{quoted("Identify the role")}, {quoted("Watch the movement")}, {quoted("Consider its trade-offs")}])'
+        if "false nine" in lower:
+            concept = "false nine"
+            summary = "A central forward drops toward midfield to pull a defender out and create space for runners."
+            steps = ["Start centrally|The false nine begins between the centre-backs, giving the defence a familiar reference point.", "Drop into space|When the forward moves between the lines, a centre-back must decide whether to follow or hold position.", "Attack the gap|Wide forwards or attacking midfielders run into the space created behind the defender.", "Check the trade-off|The team gains a link player but may lose a constant presence in the penalty area."]
+        elif "inverted fullback" in lower:
+            concept = "inverted fullback"
+            summary = "A fullback moves inside during possession to add a midfielder and support progression."
+            steps = ["Move inside|The fullback leaves the touchline and joins central midfield when the team has the ball.", "Build a passing option|The central position offers a safer route around pressure and supports ball retention.", "Protect the transition|The wide lane is less protected if possession is lost, so teammates must cover it."]
+        elif "xg" in lower or "expected goals" in lower:
+            concept = "expected goals"
+            summary = "Expected goals estimates the likelihood of a shot becoming a goal from the shot's context."
+            steps = ["Observe the chance|Location, angle and shot type are common inputs to an xG model.", "Read the number|A 0.20 xG chance represents roughly one goal in five similar chances, not a guarantee.", "Use a sample|Several matches provide a better signal than a single shot or isolated game."]
+        else:
+            concept = "football concept"
+            summary = "Work through the role, movement and trade-offs behind the idea."
+            steps = ["Identify the role|Start with where the player or unit operates on the pitch.", "Watch the movement|Look at how teammates and opponents respond when the shape changes.", "Consider its trade-offs|Every tactical advantage exposes another space or responsibility."]
+        panel = f'panel = Explainer({quoted(title)}, {quoted(concept)}, {quoted(summary)}, [{", ".join(quoted(step) for step in steps)}])'
         subtitle = "A guided starting point for tactical learning."
     else:
         position = "MID" if "midfield" in lower else "FWD" if any(x in lower for x in ("striker", "forward")) else "DEF" if "defend" in lower else "ALL"

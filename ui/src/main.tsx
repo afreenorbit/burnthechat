@@ -57,7 +57,7 @@ const Tactics = defineComponent({
 const Explainer = defineComponent({
   name:'Explainer', description:'A structured, interactive learning board for football concepts and metrics.',
   props:z.object({ title:z.string(), concept:z.string(), summary:z.string(), steps:z.array(z.string()) }),
-  component:({props})=>{const [open,setOpen]=useState(draft().explainer||0);useEffect(()=>saveDraft({explainer:open}),[open]);return <div className="generated-panel"><div className="eyebrow">TACTICAL LEARNING</div><h2>{props.title}</h2><p>{props.summary}</p><div className="explain-steps">{props.steps.map((step,i)=><button key={i} className={open===i?'active':''} onClick={()=>setOpen(i)}><span>0{i+1}</span>{step}</button>)}</div><div className="tip">Select each step to work through {props.concept}.</div></div>}
+  component:({props})=>{const [open,setOpen]=useState(draft().explainer||0);useEffect(()=>saveDraft({explainer:open}),[open]);const current=props.steps[open]||'';return <div className="generated-panel"><div className="eyebrow">TACTICAL LEARNING</div><h2>{props.title}</h2><p>{props.summary}</p><div className="explain-steps">{props.steps.map((step,i)=><button key={i} className={open===i?'active':''} onClick={()=>setOpen(i)}><span>0{i+1}</span>{step.split('|')[0]}</button>)}</div><div className="lesson-detail"><b>0{open+1} / {props.steps.length}</b><p>{current.split('|').slice(1).join('|')||current}</p></div><div className="tip">Try the tactical board to test {props.concept} with player combinations.</div></div>}
 });
 
 const Workspace = defineComponent({
