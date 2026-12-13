@@ -1,0 +1,21 @@
+# Halfspace
+
+An interactive football intelligence workspace for player discovery, comparison, and scouting research.
+
+## Run locally
+
+```powershell
+python -m pip install -r requirements.txt
+python -m uvicorn app:app --reload
+```
+
+Open http://127.0.0.1:8000. The app uses a local 2024/25 Premier League player dataset and three trained similarity representations. Saved workspaces and watchlists are stored in `halfspace.db` on your machine.
+
+## Current scope
+
+- Search and filter players by name, club, position, and minutes.
+- Find similar players with model consensus and individual similarity scores.
+- Compare two players across their recorded statistics.
+- Save discovery workspaces and watchlists; reopen or delete them later.
+
+The data is a fixed 2024/25 snapshot. Rankings describe statistical similarity within that dataset, not future performance or transfer value.
