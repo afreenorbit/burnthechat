@@ -126,6 +126,48 @@ def database():
     return connection
 
 
+@app.post("/api/demo/load")
+def load_demo():
+    """Install an idempotent, clearly labeled example research journey."""
+    examples = ("Bukayo Saka", "Cole Palmer", "Declan Rice")
+    _, stats, names, _ = catalogue()
+    if any(name not in names for name in examples):
+        raise HTTPException(500, "Example players are unavailable")
+    with database() as db:
+        for name in examples:
+            db.execute("INSERT OR IGNORE INTO watchlist(player) VALUES(?)", (name,))
+        demo_season = "Demo 2024/25"
+        for index, label in enumerate(("Example checkpoint A", "Example checkpoint B")):
+            exists = db.execute("SELECT 1 FROM snapshots WHERE season=? AND label=?", (demo_season, label)).fetchone()
+            if exists:
+                continue
+            fraction = (0.45, 0.70)[index]
+            rows = {}
+            for name in examples:
+                row = stats[name]
+                rows[name] = {"name": name, "minutes": round((number(row.get("Minutes")) or 0) * fraction),
+                              "goals": round((number(row.get("Goals")) or 0) * fraction),
+                              "assists": round((number(row.get("Assists")) or 0) * fraction)}
+            db.execute("INSERT INTO snapshots(season,label,rows) VALUES(?,?,?)", (demo_season, label, json.dumps(rows)))
+        demo_player = "Demo Player"
+        for day, minutes, goals, assists, note in (("2026-11-02", 75, 0, 1, "Found space between the lines"),
+                                                    ("2026-11-09", 90, 1, 0, "Improved finishing"),
+                                                    ("2026-11-16", 85, 0, 2, "Created two clear chances")):
+            exists = db.execute("SELECT 1 FROM development WHERE player=? AND played_on=?", (demo_player, day)).fetchone()
+            if not exists:
+                db.execute("INSERT INTO development(player,position,played_on,minutes,goals,assists,note) VALUES(?,?,?,?,?,?,?)",
+                           (demo_player, "MID", day, minutes, goals, assists, note))
+        objective = "Rebuild my club midfield"
+        state = {"objective": objective, "program": local_program(objective), "mode": "demo",
+                 "interactive": {"comparison": ["Bukayo Saka", "Cole Palmer"],
+                                 "ranking": {"position": "MID", "minutes": 900, "weights": PRESETS["MID"]}}}
+        exists = db.execute("SELECT 1 FROM workspaces WHERE kind='generated' AND title='Demo · Midfield rebuild'").fetchone()
+        if not exists:
+            db.execute("INSERT INTO workspaces(title,kind,state) VALUES(?,?,?)", ("Demo · Midfield rebuild", "generated", json.dumps(state)))
+        db.commit()
+    return {"loaded": True, "watchlist": len(examples), "snapshots": 2, "matches": 3, "workspace": "Demo · Midfield rebuild"}
+
+
 class Workspace(BaseModel):
     title: str = Field(min_length=1, max_length=100)
     kind: str = Field(default="discovery", max_length=40)
