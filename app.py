@@ -99,6 +99,10 @@ def database():
         body TEXT NOT NULL,
         updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
     )""")
+    connection.execute("""CREATE TABLE IF NOT EXISTS watchlist (
+        player TEXT PRIMARY KEY,
+        added_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+    )""")
     connection.commit()
     return connection
 
@@ -126,6 +130,44 @@ class PlayerNote(BaseModel):
     body: str = Field(default="", max_length=10000)
 
 
+class WatchItem(BaseModel):
+    player: str
+
+
+@app.get("/api/watchlist")
+def get_watchlist():
+    with database() as db:
+        saved = db.execute("SELECT player,added_at FROM watchlist ORDER BY added_at DESC,player").fetchall()
+    metadata, stats, names, _ = catalogue()
+    index = {name: i for i, name in enumerate(names)}
+    output = []
+    for item in saved:
+        name = item["player"]
+        if name not in index:
+            continue
+        profile = metadata[index[name]]
+        row = stats.get(name, {})
+        output.append({"name": name, "club": profile["Club"], "position": profile["Position"], "age": player_ages().get(name), "minutes": int(number(row.get("Minutes")) or 0), "goals": int(number(row.get("Goals")) or 0), "assists": int(number(row.get("Assists")) or 0), "added_at": item["added_at"]})
+    return output
+
+
+@app.post("/api/watchlist", status_code=201)
+def add_watchlist(item: WatchItem):
+    if item.player not in catalogue()[2]:
+        raise HTTPException(404, "Player not found")
+    with database() as db:
+        db.execute("INSERT OR IGNORE INTO watchlist(player) VALUES(?)", (item.player,))
+        db.commit()
+    return {"player": item.player}
+
+
+@app.delete("/api/watchlist/{name}", status_code=204)
+def remove_watchlist(name: str):
+    with database() as db:
+        db.execute("DELETE FROM watchlist WHERE player=?", (name,))
+        db.commit()
+
+
 @app.get("/api/notes/{name}")
 def get_note(name: str):
     if name not in catalogue()[2]:
@@ -149,7 +191,7 @@ def save_note(name: str, note: PlayerNote):
 @app.get("/reports/{name}", response_class=HTMLResponse)
 def scouting_report(name: str):
     detail = player(name)
-    neighbours = similar(name, position=detail["position"], min_minutes=450, limit=5)["results"]
+    neighbours = similar(name, position=detail["position"], min_minutes=450, max_age=0, limit=5)["results"]
     with database() as db:
         row = db.execute("SELECT body FROM notes WHERE player=?", (name,)).fetchone()
     note = row["body"] if row else ""
