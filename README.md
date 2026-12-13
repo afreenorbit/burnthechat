@@ -30,5 +30,6 @@ npm run build
 - Find similar players with model consensus and individual similarity scores.
 - Compare two players across their recorded statistics.
 - Save discovery workspaces and watchlists; reopen or delete them later.
+- Build position-specific rankings with adjustable metric weights, per-90 evidence, and low-minute filters; save the brief to your library.
 
 The data is a fixed 2024/25 snapshot. Rankings describe statistical similarity within that dataset, not future performance or transfer value.
