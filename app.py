@@ -233,6 +233,14 @@ def local_program(objective: str) -> str:
     """Keep the workspace usable even before a model key is configured."""
     lower = objective.casefold()
     title = objective.strip().rstrip(".?!")
+    if any(word in lower for word in ("rebuild", "recruit", "transfer plan")):
+        role = "MID" if "midfield" in lower else "FWD" if any(word in lower for word in ("striker", "forward")) else "DEF" if "defend" in lower else "MID"
+        return "\n".join([
+            f'rank = Ranking({quoted("Candidate shortlist")}, {quoted(role)})',
+            f'compare = Comparison({quoted("Compare candidates")})',
+            f'pitch = Tactics({quoted("Squad fit")}, {quoted("4-3-3")}, {quoted("Place a candidate into your formation.")})',
+            f'root = Workspace({quoted(title)}, {quoted("Rank, compare and test candidates in one workspace.")}, [rank, compare, pitch])',
+        ])
     if any(word in lower for word in ("compare", "versus", " vs ")):
         panel = f'panel = Comparison({quoted("Player comparison")})'
         subtitle = "Put two player profiles side by side and inspect the numbers."
