@@ -3,6 +3,7 @@ from __future__ import annotations
 import csv
 import html
 import json
+import math
 import os
 import sqlite3
 import urllib.error
@@ -31,7 +32,8 @@ def number(value: str | None) -> float | None:
     if value is None or not value.strip():
         return None
     try:
-        return float(value.strip().replace(",", "").rstrip("%"))
+        parsed = float(value.strip().replace(",", "").rstrip("%"))
+        return parsed if math.isfinite(parsed) else None
     except ValueError:
         return None
 
@@ -52,6 +54,34 @@ def catalogue():
         vectors = vectors / np.where(norms == 0, 1, norms)
         matrices[model] = vectors @ vectors.T
     return metadata, stats, names, matrices
+
+
+@lru_cache(maxsize=1)
+def player_ages():
+    with (DATA / "player_ages.csv").open(encoding="utf-8", newline="") as file:
+        return {row["Player Name"]: int(row["Age"]) for row in csv.DictReader(file)}
+
+
+@lru_cache(maxsize=1)
+def women_catalogue():
+    with (DATA / "nwsl_players.csv").open(encoding="utf-8", newline="") as file:
+        return list(csv.DictReader(file))
+
+
+@app.get("/api/women")
+def women_players(q: str = "", position: str = "", club: str = "", max_age: int = Query(0, ge=0), min_minutes: int = Query(450, ge=0), sort: str = "GoalsPer90"):
+    metrics = {"GoalsPer90", "AssistsPer90", "XGPer90", "XAPer90"}
+    if sort not in metrics:
+        raise HTTPException(422, "Unsupported sort metric")
+    results = []
+    for row in women_catalogue():
+        age = int(number(row["Age"])) if number(row["Age"]) is not None else None
+        minutes = int(number(row["Minutes"]) or 0)
+        if q.casefold() not in row["Player"].casefold() or position and row["Position"] != position or club and club.casefold() not in row["Club"].casefold() or max_age and (age is None or age > max_age) or minutes < min_minutes:
+            continue
+        results.append({"name": row["Player"], "club": row["Club"], "position": row["Position"], "age": age, "minutes": minutes, "goals_per90": number(row["GoalsPer90"]), "assists_per90": number(row["AssistsPer90"]), "xg_per90": number(row["XGPer90"]), "xa_per90": number(row["XAPer90"]), "sort_value": number(row[sort]) or 0})
+    results.sort(key=lambda item: (-item["sort_value"], -item["minutes"], item["name"]))
+    return {"season": "2024 NWSL", "metric": sort, "population": len(results), "results": results[:100]}
 
 
 def database():
@@ -214,16 +244,18 @@ def health():
 
 
 @app.get("/api/players")
-def players(q: str = "", position: str = "", club: str = "", min_minutes: int = Query(0, ge=0), limit: int = Query(500, ge=1, le=500)):
+def players(q: str = "", position: str = "", club: str = "", min_minutes: int = Query(0, ge=0), min_age: int = Query(0, ge=0), max_age: int = Query(0, ge=0), limit: int = Query(500, ge=1, le=500)):
     metadata, stats, _, _ = catalogue()
+    ages = player_ages()
     result = []
     for row in metadata:
         name = row["Player Name"]
         stat = stats.get(name, {})
         minutes = number(stat.get("Minutes")) or 0
-        if q.casefold() not in name.casefold() or (position and row["Position"] != position) or (club and club.casefold() not in row["Club"].casefold()) or minutes < min_minutes:
+        age = ages.get(name)
+        if q.casefold() not in name.casefold() or (position and row["Position"] != position) or (club and club.casefold() not in row["Club"].casefold()) or minutes < min_minutes or (min_age and (age is None or age < min_age)) or (max_age and (age is None or age > max_age)):
             continue
-        result.append({"name": name, "club": row["Club"], "position": row["Position"], "minutes": int(minutes), "goals": int(number(stat.get("Goals")) or 0), "assists": int(number(stat.get("Assists")) or 0)})
+        result.append({"name": name, "club": row["Club"], "position": row["Position"], "age": age, "minutes": int(minutes), "goals": int(number(stat.get("Goals")) or 0), "assists": int(number(stat.get("Assists")) or 0)})
     return result[:limit]
 
 
@@ -234,16 +266,17 @@ def player(name: str):
         raise HTTPException(404, "Player not found")
     index = names.index(name)
     row = stats.get(name, {})
-    return {"name": name, "club": metadata[index]["Club"], "position": metadata[index]["Position"], "stats": {key: number(value) for key, value in row.items() if key not in ("Player Name", "Club", "Nationality", "Position") and number(value) is not None}, "percentiles": profile_percentiles(name, metadata, stats, number)}
+    return {"name": name, "club": metadata[index]["Club"], "position": metadata[index]["Position"], "age": player_ages().get(name), "stats": {key: number(value) for key, value in row.items() if key not in ("Player Name", "Club", "Nationality", "Position") and number(value) is not None}, "percentiles": profile_percentiles(name, metadata, stats, number)}
 
 
 @app.get("/api/players/{name}/similar")
-def similar(name: str, position: str = "", min_minutes: int = Query(0, ge=0), limit: int = Query(12, ge=1, le=50)):
+def similar(name: str, position: str = "", min_minutes: int = Query(0, ge=0), max_age: int = Query(0, ge=0), limit: int = Query(12, ge=1, le=50)):
     metadata, stats, names, matrices = catalogue()
     if name not in names:
         raise HTTPException(404, "Player not found")
     source = names.index(name)
-    eligible = [i for i, row in enumerate(metadata) if i != source and (not position or row["Position"] == position) and (number(stats.get(names[i], {}).get("Minutes")) or 0) >= min_minutes]
+    ages = player_ages()
+    eligible = [i for i, row in enumerate(metadata) if i != source and (not position or row["Position"] == position) and (number(stats.get(names[i], {}).get("Minutes")) or 0) >= min_minutes and (not max_age or ages.get(names[i]) is not None and ages[names[i]] <= max_age)]
     ranks = {}
     for model, matrix in matrices.items():
         ordered = sorted(eligible, key=lambda i: float(matrix[source, i]), reverse=True)
@@ -253,7 +286,7 @@ def similar(name: str, position: str = "", min_minutes: int = Query(0, ge=0), li
         model_scores = {model: round(float(matrix[source, i]), 4) for model, matrix in matrices.items()}
         top_count = sum(ranks[model][i] <= min(20, len(eligible)) for model in MODELS)
         mean_rank = sum(ranks[model][i] for model in MODELS) / len(MODELS)
-        results.append({"name": names[i], "club": metadata[i]["Club"], "position": metadata[i]["Position"], "minutes": int(number(stats.get(names[i], {}).get("Minutes")) or 0), "model_scores": model_scores, "model_ranks": {model: ranks[model][i] for model in MODELS}, "model_agreement": top_count, "mean_rank": round(mean_rank, 1)})
+        results.append({"name": names[i], "club": metadata[i]["Club"], "position": metadata[i]["Position"], "age": ages.get(names[i]), "minutes": int(number(stats.get(names[i], {}).get("Minutes")) or 0), "model_scores": model_scores, "model_ranks": {model: ranks[model][i] for model in MODELS}, "model_agreement": top_count, "mean_rank": round(mean_rank, 1)})
     results.sort(key=lambda row: (-row["model_agreement"], row["mean_rank"], row["name"]))
     return {"query": name, "population": len(eligible), "results": results[:limit], "method": "Candidates are ordered by how many of the three models place them in the top 20, then by average model rank. Scores show cosine similarity in each model's representation."}
 

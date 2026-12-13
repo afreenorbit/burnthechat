@@ -6,3 +6,4 @@ halfspace.db
 .env
 ui/node_modules/
 ui/dist/
+data/*.rda
