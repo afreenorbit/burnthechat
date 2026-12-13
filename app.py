@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import csv
+import html
 import json
 import os
 import sqlite3
@@ -11,12 +12,14 @@ from pathlib import Path
 
 import numpy as np
 from fastapi import FastAPI, HTTPException, Query
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, HTMLResponse
 from pydantic import BaseModel, Field
+from dotenv import load_dotenv
 
 from analysis import METRICS, PRESETS, rank_players
 
 ROOT = Path(__file__).resolve().parent
+load_dotenv(ROOT / ".env")
 DATA = ROOT / "data"
 DB = ROOT / "halfspace.db"
 MODELS = ("standard", "siamese", "triplet")
@@ -61,6 +64,11 @@ def database():
         state TEXT NOT NULL,
         updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
     )""")
+    connection.execute("""CREATE TABLE IF NOT EXISTS notes (
+        player TEXT PRIMARY KEY,
+        body TEXT NOT NULL,
+        updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+    )""")
     connection.commit()
     return connection
 
@@ -82,6 +90,53 @@ class RankingRequest(BaseModel):
     max_minutes: int = Field(default=0, ge=0)
     weights: dict[str, float] = Field(default_factory=dict)
     limit: int = Field(default=20, ge=1, le=100)
+
+
+class PlayerNote(BaseModel):
+    body: str = Field(default="", max_length=10000)
+
+
+@app.get("/api/notes/{name}")
+def get_note(name: str):
+    if name not in catalogue()[2]:
+        raise HTTPException(404, "Player not found")
+    with database() as db:
+        row = db.execute("SELECT body, updated_at FROM notes WHERE player=?", (name,)).fetchone()
+    return {"player": name, "body": row["body"] if row else "", "updated_at": row["updated_at"] if row else None}
+
+
+@app.put("/api/notes/{name}")
+def save_note(name: str, note: PlayerNote):
+    if name not in catalogue()[2]:
+        raise HTTPException(404, "Player not found")
+    with database() as db:
+        db.execute("""INSERT INTO notes(player,body) VALUES(?,?)
+            ON CONFLICT(player) DO UPDATE SET body=excluded.body,updated_at=CURRENT_TIMESTAMP""", (name, note.body))
+        db.commit()
+    return {"player": name, "saved": True}
+
+
+@app.get("/reports/{name}", response_class=HTMLResponse)
+def scouting_report(name: str):
+    detail = player(name)
+    neighbours = similar(name, position=detail["position"], min_minutes=450, limit=5)["results"]
+    with database() as db:
+        row = db.execute("SELECT body FROM notes WHERE player=?", (name,)).fetchone()
+    note = row["body"] if row else ""
+    stats = detail["stats"]
+    minutes = stats.get("Minutes") or 0
+    relevant = list(PRESETS.get(detail["position"], {}))
+    evidence = []
+    for key in relevant:
+        if key in stats and minutes:
+            evidence.append((key, round(stats[key] * 90 / minutes, 2)))
+    safe = html.escape
+    evidence_html = "".join(f"<div class='stat'><span>{safe(key)}</span><strong>{value}/90</strong></div>" for key, value in evidence)
+    neighbours_html = "".join(f"<tr><td>{safe(candidate['name'])}</td><td>{safe(candidate['club'])}</td><td>{candidate['model_agreement']}/3</td><td>{candidate['mean_rank']}</td></tr>" for candidate in neighbours)
+    note_html = f"<section><h2>Scout's notes</h2><p class='note'>{safe(note)}</p></section>" if note else ""
+    return f"""<!doctype html><html lang='en'><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>{safe(name)} | Halfspace scouting report</title><style>
+    *{{box-sizing:border-box}}body{{font-family:Arial,sans-serif;background:#f2f1e9;color:#171d1b;margin:0}}main{{max-width:860px;margin:40px auto;background:#fff;border:3px solid #171d1b;box-shadow:9px 9px #171d1b;padding:42px}}header{{border-bottom:3px solid #171d1b;padding-bottom:23px}}.brand{{font-weight:900;letter-spacing:-1px}}.tag{{font-size:10px;font-weight:900;letter-spacing:2px;color:#47704c;text-transform:uppercase}}h1{{font-size:52px;text-transform:uppercase;letter-spacing:-2px;margin:12px 0 4px}}h2{{font-size:19px;text-transform:uppercase;margin-top:32px}}.meta{{color:#607067}}.stats{{display:grid;grid-template-columns:repeat(2,1fr);gap:10px}}.stat{{border:2px solid #171d1b;background:#dcf6bd;padding:18px}}.stat span{{display:block;font-size:12px}}.stat strong{{font-size:27px}}table{{width:100%;border-collapse:collapse}}th,td{{padding:12px;border-bottom:1px solid #b9c7bd;text-align:left;font-size:13px}}th{{text-transform:uppercase;font-size:10px}}.note{{white-space:pre-wrap;line-height:1.6}}.foot{{border-top:2px solid #171d1b;padding-top:16px;font-size:11px;color:#5d6b61;margin-top:36px}}button{{background:#c6fc63;border:2px solid #171d1b;box-shadow:3px 3px #171d1b;padding:10px 16px;font-weight:900;cursor:pointer}}@media print{{body{{background:#fff}}main{{margin:0;border:0;box-shadow:none;padding:10px}}button{{display:none}}}}
+    </style></head><body><main><header><div class='brand'>HALFSPACE.</div><p class='tag'>Scouting report · 2024/25 Premier League</p><h1>{safe(name)}</h1><div class='meta'>{safe(detail['club'])} · {safe(detail['position'])} · {int(minutes):,} minutes</div></header><section><h2>Performance signals</h2><div class='stats'>{evidence_html}</div></section><section><h2>Statistically similar players</h2><table><thead><tr><th>Player</th><th>Club</th><th>Top-20 models</th><th>Mean rank</th></tr></thead><tbody>{neighbours_html}</tbody></table></section>{note_html}<div class='foot'>Similarity is model-based and constrained to this dataset. Per-90 statistics reflect recorded performance. This report does not estimate transfer value or future performance.</div><p><button onclick='window.print()'>Print / save PDF</button></p></main></body></html>"""
 
 
 @app.get("/api/ranking/options")
@@ -131,7 +186,7 @@ def generate(request: GenerationRequest):
     if not request.prompt:
         raise HTTPException(400, "OpenUI component prompt is required")
     body = json.dumps({
-        "model": os.getenv("THESYS_MODEL", "openai/gpt-4.1-mini"),
+        "model": os.getenv("THESYS_MODEL", "google/gemini-3.5-flash-free"),
         "messages": [
             {"role": "system", "content": request.prompt + "\nBuild a useful football screen. Never invent player statistics. Use the supplied interactive components. Return OpenUI Lang only."},
             {"role": "user", "content": request.objective},
@@ -145,6 +200,10 @@ def generate(request: GenerationRequest):
         if program.startswith("```"):
             program = "\n".join(program.splitlines()[1:-1]).strip()
         return {"program": program, "mode": "gateway"}
+    except urllib.error.HTTPError as error:
+        if error.code in (429, 502, 503, 504):
+            return {"program": local_program(request.objective), "mode": "local"}
+        raise HTTPException(502, f"Workspace generation failed: HTTP {error.code}") from error
     except (urllib.error.URLError, KeyError, IndexError, ValueError) as error:
         raise HTTPException(502, f"Workspace generation failed: {error}") from error
 
