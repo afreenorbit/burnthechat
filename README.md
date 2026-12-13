@@ -40,6 +40,7 @@ Run the API checks with `python -m pip install -r requirements-dev.txt` and `pyt
 - Keep a central watchlist across workspaces and return to player profiles, notes, and reports.
 - Work through interactive learning cards for concepts such as a false nine, an inverted fullback, and expected goals.
 - Build a recruitment workspace that combines an adjustable shortlist, candidate comparison, and squad placement.
+- Assess filled squad positions against same-role league peers and swap in suggested alternatives from the tactical board.
 - Log or import personal match totals and track your own development over time, with clearly labeled reference rates.
 - Export or import saved workspaces as JSON files to hand a research screen to another analyst.
 - Import dated player-stat CSV snapshots and inspect watchlist changes against the prior snapshot from the same season; export a printable update report.
