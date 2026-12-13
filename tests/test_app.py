@@ -85,3 +85,18 @@ def test_watchlist_snapshot_changes_stay_within_season(tmp_path, monkeypatch):
     monitored = client.get("/api/monitoring?season=2025/26").json()
     assert monitored["changes"][0]["delta"] == {"minutes": 90, "goals": 1, "assists": 0}
     assert "Ben White" in client.get("/monitoring/report?season=2025/26").text
+
+
+def test_demo_pack_populates_empty_screens_without_duplicates(tmp_path, monkeypatch):
+    monkeypatch.setattr(service, "DB", tmp_path / "demo.db")
+    client = TestClient(service.app)
+    assert client.post("/api/demo/load").status_code == 200
+    assert client.post("/api/demo/load").status_code == 200
+    assert len(client.get("/api/watchlist").json()) == 3
+    monitored = client.get("/api/monitoring?season=Demo%202024/25").json()
+    assert len(monitored["snapshots"]) == 2
+    assert len(monitored["changes"]) == 3
+    assert "Example checkpoint" in monitored["latest"]
+    assert len(client.get("/api/development?player=Demo%20Player").json()) == 3
+    workspaces = client.get("/api/workspaces").json()
+    assert len(workspaces) == 1 and workspaces[0]["state"]["mode"] == "demo"
