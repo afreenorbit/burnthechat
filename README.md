@@ -41,6 +41,7 @@ Run the API checks with `python -m pip install -r requirements-dev.txt` and `pyt
 - Work through interactive learning cards for concepts such as a false nine, an inverted fullback, and expected goals.
 - Build a recruitment workspace that combines an adjustable shortlist, candidate comparison, and squad placement.
 - Log or import personal match totals and track your own development over time, with clearly labeled reference rates.
+- Export or import saved workspaces as JSON files to hand a research screen to another analyst.
 
 The data is a fixed 2024/25 snapshot. Rankings describe statistical similarity within that dataset, not future performance or transfer value.
 The NWSL view uses different season summaries and does not use the Premier League similarity models. See [public data notes](data/PUBLIC_DATA.md) for coverage and attribution.
