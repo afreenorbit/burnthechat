@@ -8,8 +8,10 @@ import os
 import sqlite3
 import urllib.error
 import urllib.request
+from datetime import date
 from functools import lru_cache
 from pathlib import Path
+from statistics import median
 
 import numpy as np
 from fastapi import FastAPI, HTTPException, Query
@@ -103,6 +105,16 @@ def database():
         player TEXT PRIMARY KEY,
         added_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
     )""")
+    connection.execute("""CREATE TABLE IF NOT EXISTS development (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        player TEXT NOT NULL,
+        position TEXT NOT NULL,
+        played_on TEXT NOT NULL,
+        minutes INTEGER NOT NULL,
+        goals INTEGER NOT NULL,
+        assists INTEGER NOT NULL,
+        note TEXT NOT NULL DEFAULT ''
+    )""")
     connection.commit()
     return connection
 
@@ -132,6 +144,69 @@ class PlayerNote(BaseModel):
 
 class WatchItem(BaseModel):
     player: str
+
+
+class DevelopmentEntry(BaseModel):
+    player: str = Field(min_length=1, max_length=100)
+    position: str
+    played_on: date
+    minutes: int = Field(ge=1, le=130)
+    goals: int = Field(ge=0, le=20)
+    assists: int = Field(ge=0, le=20)
+    note: str = Field(default="", max_length=500)
+
+
+@app.get("/api/development")
+def development_entries(player: str = ""):
+    with database() as db:
+        if player:
+            rows = db.execute("SELECT * FROM development WHERE player=? ORDER BY played_on,id", (player,)).fetchall()
+        else:
+            rows = db.execute("SELECT * FROM development ORDER BY played_on,id").fetchall()
+    return [dict(row) for row in rows]
+
+
+@app.post("/api/development", status_code=201)
+def add_development_entry(entry: DevelopmentEntry):
+    if entry.position not in PRESETS:
+        raise HTTPException(422, "Choose GKP, DEF, MID or FWD")
+    with database() as db:
+        cursor = db.execute("INSERT INTO development(player,position,played_on,minutes,goals,assists,note) VALUES(?,?,?,?,?,?,?)", (entry.player.strip(), entry.position, entry.played_on.isoformat(), entry.minutes, entry.goals, entry.assists, entry.note))
+        db.commit()
+    return {"id": cursor.lastrowid}
+
+
+@app.delete("/api/development/{identifier}", status_code=204)
+def delete_development_entry(identifier: int):
+    with database() as db:
+        cursor = db.execute("DELETE FROM development WHERE id=?", (identifier,))
+        db.commit()
+        if not cursor.rowcount:
+            raise HTTPException(404, "Entry not found")
+
+
+@app.get("/api/development-summary")
+def development_summary(player: str):
+    entries = development_entries(player)
+    if not entries:
+        return {"player": player, "entries": 0, "minutes": 0, "rates": {}, "reference": {}, "insight": "Add match data to begin tracking."}
+    minutes = sum(entry["minutes"] for entry in entries)
+    goals = sum(entry["goals"] for entry in entries)
+    assists = sum(entry["assists"] for entry in entries)
+    position = entries[-1]["position"]
+    rates = {"goals_per90": round(goals * 90 / minutes, 2), "assists_per90": round(assists * 90 / minutes, 2)}
+    metadata, stats, _, _ = catalogue()
+    peers = [stats.get(row["Player Name"], {}) for row in metadata if row["Position"] == position]
+    peers = [row for row in peers if (number(row.get("Minutes")) or 0) >= 450]
+    reference = {}
+    for field in ("Goals", "Assists"):
+        values = [number(row.get(field)) * 90 / number(row.get("Minutes")) for row in peers if number(row.get(field)) is not None]
+        reference[field.lower() + "_per90"] = round(median(values), 2) if values else None
+    if minutes < 450:
+        insight = "Early sample: add more matches before interpreting the rates. The reference group plays in a different competitive context."
+    else:
+        insight = "Track how your own rates change over time. The reference values are descriptive professional-season medians, not a talent score."
+    return {"player": player, "position": position, "entries": len(entries), "minutes": minutes, "rates": rates, "reference": reference, "insight": insight}
 
 
 @app.get("/api/watchlist")

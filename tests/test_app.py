@@ -43,3 +43,16 @@ def test_saved_research_and_report_escape(tmp_path, monkeypatch):
     assert report.status_code == 200
     assert "&lt;script&gt;alert(1)&lt;/script&gt;" in report.text
     assert "<script>alert(1)</script>" not in report.text
+
+
+def test_development_history_and_context(tmp_path, monkeypatch):
+    monkeypatch.setattr(service, "DB", tmp_path / "development.db")
+    client = TestClient(service.app)
+    entry = {"player": "Test Player", "position": "MID", "played_on": "2026-12-10", "minutes": 90, "goals": 1, "assists": 0, "note": "Improved movement"}
+    created = client.post("/api/development", json=entry)
+    assert created.status_code == 201
+    summary = client.get("/api/development-summary?player=Test%20Player").json()
+    assert summary["entries"] == 1 and summary["rates"]["goals_per90"] == 1
+    assert "Early sample" in summary["insight"]
+    assert client.get("/api/development?player=Test%20Player").json()[0]["note"] == "Improved movement"
+    assert client.delete(f"/api/development/{created.json()['id']}").status_code == 204
