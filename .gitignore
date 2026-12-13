@@ -4,3 +4,5 @@ __pycache__/
 .pytest_cache/
 halfspace.db
 .env
+ui/node_modules/
+ui/dist/
