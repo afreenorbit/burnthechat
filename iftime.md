@@ -309,25 +309,9 @@ Users progressively build their own football intelligence environment. Their wor
 
 The broader mission is to **reduce the barrier to accessing and understanding football intelligence.**
 
-## **8. Existing codebase reuse**
+## **8. Implementation architecture**
 
-| Component                       | Status              |
-| ------------------------------- | ------------------- |
-| Three player similarity models  | Reuse               |
-| Siamese and Triplet networks    | Reuse               |
-| Existing player datasets        | Reuse and validate  |
-| MiniLM embeddings               | Reuse               |
-| FAISS vector search             | Reuse               |
-| RAG pipeline                    | Reuse               |
-| LLM orchestration               | Adapt               |
-| Existing tool calling           | Extend              |
-| Consensus ranking               | Validate and extend |
-| OpenUI integration              | Build               |
-| Tactical ranking engine         | Build               |
-| Generated workspace persistence | Build               |
-| Squad management                | Build               |
-| Watchlists and reports          | Build               |
-| Data refresh pipeline           | Build               |
+Halfspace combines three player similarity representations, evidence-based rankings, task-specific OpenUI screens, and local persistent workspaces. The application uses a documented Premier League season snapshot and a separate NWSL dataset. See the README and public data notes for current coverage and setup.
 
 ## **9. Hackathon implementation priorities**
 
@@ -335,7 +319,7 @@ We shouldn't attempt to build everything at once. The complete vision is the pro
 
 **Development checklist**
 
-0/21 completed
+16/21 complete; 2 partial; 3 future data or hosting dependent.
 
 ### **P0 — Core hackathon submission**
 
@@ -385,7 +369,7 @@ Collaborative scouting
 
 Interactive football education
 
-The exact reuse effort still needs a source-code review. Fresh player monitoring, financial constraints and coverage of smaller leagues also depend on reliable data availability.
+Hidden Gems currently covers young Premier League players and a separate NWSL view; smaller leagues need reliable datasets. Monitoring compares imported season snapshots and produces printable updates; automatic alerts, scheduled weekly reports, and live feeds require a hosted data refresh source. Analysts can exchange workspace files, while simultaneous collaboration is future work. Financial constraints remain data dependent.
 
 ## **10. The perfect hackathon demo**
 
@@ -393,8 +377,8 @@ A user opens Halfspace and wants to rebuild their club's midfield.
 
 1. They describe their recruitment objective in natural language.
 2. Halfspace generates an interactive recruitment workspace.
-3. The existing ML models discover suitable candidates.
-4. The user modifies age constraints and attribute priorities directly through controls.
+3. Three similarity models discover suitable candidates.
+4. The user modifies minimum minutes and attribute priorities directly through controls.
 5. Rankings update and the user investigates model disagreements.
 6. The user compares candidates and places one into a tactical formation.
 7. Halfspace generates a scouting report with supporting evidence.
