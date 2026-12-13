@@ -56,3 +56,17 @@ def test_development_history_and_context(tmp_path, monkeypatch):
     assert "Early sample" in summary["insight"]
     assert client.get("/api/development?player=Test%20Player").json()[0]["note"] == "Improved movement"
     assert client.delete(f"/api/development/{created.json()['id']}").status_code == 204
+
+
+def test_watchlist_snapshot_changes_stay_within_season(tmp_path, monkeypatch):
+    monkeypatch.setattr(service, "DB", tmp_path / "monitoring.db")
+    client = TestClient(service.app)
+    client.post("/api/watchlist", json={"player": "Ben White"})
+    first = {"season": "2025/26", "label": "Week 1", "players": [{"name": "Ben White", "minutes": 90, "goals": 0, "assists": 0}]}
+    second = {"season": "2025/26", "label": "Week 2", "players": [{"name": "Ben White", "minutes": 180, "goals": 1, "assists": 0}]}
+    assert client.post("/api/snapshots", json=first).status_code == 201
+    assert client.get("/api/monitoring?season=2025/26").json()["changes"][0]["delta"] is None
+    assert client.post("/api/snapshots", json=second).status_code == 201
+    monitored = client.get("/api/monitoring?season=2025/26").json()
+    assert monitored["changes"][0]["delta"] == {"minutes": 90, "goals": 1, "assists": 0}
+    assert "Ben White" in client.get("/monitoring/report?season=2025/26").text
