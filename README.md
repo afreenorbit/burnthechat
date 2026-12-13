@@ -38,6 +38,7 @@ npm run build
 - Keep a central watchlist across workspaces and return to player profiles, notes, and reports.
 - Work through interactive learning cards for concepts such as a false nine, an inverted fullback, and expected goals.
 - Build a recruitment workspace that combines an adjustable shortlist, candidate comparison, and squad placement.
+- Log or import personal match totals and track your own development over time, with clearly labeled reference rates.
 
 The data is a fixed 2024/25 snapshot. Rankings describe statistical similarity within that dataset, not future performance or transfer value.
 The NWSL view uses different season summaries and does not use the Premier League similarity models. See [public data notes](data/PUBLIC_DATA.md) for coverage and attribution.
