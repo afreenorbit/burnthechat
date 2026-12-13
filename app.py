@@ -2,7 +2,10 @@ from __future__ import annotations
 
 import csv
 import json
+import os
 import sqlite3
+import urllib.error
+import urllib.request
 from functools import lru_cache
 from pathlib import Path
 
@@ -64,6 +67,62 @@ class Workspace(BaseModel):
     title: str = Field(min_length=1, max_length=100)
     kind: str = Field(default="discovery", max_length=40)
     state: dict = Field(default_factory=dict)
+
+
+class GenerationRequest(BaseModel):
+    objective: str = Field(min_length=3, max_length=500)
+    prompt: str = Field(default="", max_length=100000)
+
+
+def quoted(value: str) -> str:
+    return json.dumps(value, ensure_ascii=False)
+
+
+def local_program(objective: str) -> str:
+    """Keep the workspace usable even before a model key is configured."""
+    lower = objective.casefold()
+    title = objective.strip().rstrip(".?!")
+    if any(word in lower for word in ("compare", "versus", " vs ")):
+        panel = f'panel = Comparison({quoted("Player comparison")})'
+        subtitle = "Put two player profiles side by side and inspect the numbers."
+    elif any(word in lower for word in ("formation", "tactic", "squad", "4-3-3", "4-2-3-1", "3-5-2", "4-4-2")):
+        formation = next((f for f in ("4-3-3", "4-2-3-1", "3-5-2", "4-4-2") if f in lower), "4-3-3")
+        panel = f'panel = Tactics({quoted("Tactical board")}, {quoted(formation)}, {quoted("Choose a position and assign players from the dataset.")})'
+        subtitle = "Explore a formation and test player combinations."
+    elif any(word in lower for word in ("explain", "learn", "understand", "what is")):
+        panel = f'panel = Explainer({quoted(title)}, {quoted("football concept")}, {quoted("Explore the concept as a sequence of decisions on the pitch.")}, [{quoted("Identify the role")}, {quoted("Watch the movement")}, {quoted("Consider its trade-offs")}])'
+        subtitle = "A guided starting point for tactical learning."
+    else:
+        position = "MID" if "midfield" in lower else "FWD" if any(x in lower for x in ("striker", "forward")) else "DEF" if "defend" in lower else "ALL"
+        panel = f'panel = Discovery({quoted("Player discovery")}, {quoted(position)})'
+        subtitle = "Search the player pool and investigate model-backed alternatives."
+    return panel + "\n" + f'root = Workspace({quoted(title)}, {quoted(subtitle)}, [panel])'
+
+
+@app.post("/api/generate")
+def generate(request: GenerationRequest):
+    key = os.getenv("THESYS_API_KEY")
+    if not key:
+        return {"program": local_program(request.objective), "mode": "local"}
+    if not request.prompt:
+        raise HTTPException(400, "OpenUI component prompt is required")
+    body = json.dumps({
+        "model": os.getenv("THESYS_MODEL", "openai/gpt-4.1-mini"),
+        "messages": [
+            {"role": "system", "content": request.prompt + "\nBuild a useful football screen. Never invent player statistics. Use the supplied interactive components. Return OpenUI Lang only."},
+            {"role": "user", "content": request.objective},
+        ],
+    }).encode()
+    upstream = urllib.request.Request("https://api.thesys.dev/v1/chat/completions", data=body, headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json"})
+    try:
+        with urllib.request.urlopen(upstream, timeout=35) as response:
+            result = json.load(response)
+        program = result["choices"][0]["message"]["content"].strip()
+        if program.startswith("```"):
+            program = "\n".join(program.splitlines()[1:-1]).strip()
+        return {"program": program, "mode": "gateway"}
+    except (urllib.error.URLError, KeyError, IndexError, ValueError) as error:
+        raise HTTPException(502, f"Workspace generation failed: {error}") from error
 
 
 @app.get("/api/health")

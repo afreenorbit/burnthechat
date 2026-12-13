@@ -11,6 +11,19 @@ python -m uvicorn app:app --reload
 
 Open http://127.0.0.1:8000. The app uses a local 2024/25 Premier League player dataset and three trained similarity representations. Saved workspaces and watchlists are stored in `halfspace.db` on your machine.
 
+## OpenUI workspaces
+
+The **Create** screen uses an OpenUI component library to render task-specific discovery, comparison, tactics, and learning screens. It works locally with an intent-based composer. To enable model-generated OpenUI Lang, set `THESYS_API_KEY` on the server. You can optionally set `THESYS_MODEL`; the default is `openai/gpt-4.1-mini`.
+
+To rebuild the browser bundle after changing the OpenUI components:
+
+```powershell
+cd ui
+npm install
+npm run typecheck
+npm run build
+```
+
 ## Current scope
 
 - Search and filter players by name, club, position, and minutes.
