@@ -84,7 +84,9 @@ def test_watchlist_snapshot_changes_stay_within_season(tmp_path, monkeypatch):
     assert client.post("/api/snapshots", json=second).status_code == 201
     monitored = client.get("/api/monitoring?season=2025/26").json()
     assert monitored["changes"][0]["delta"] == {"minutes": 90, "goals": 1, "assists": 0}
+    assert monitored["alerts"][0]["name"] == "Ben White"
     assert "Ben White" in client.get("/monitoring/report?season=2025/26").text
+    assert "Signals worth reviewing" in client.get("/monitoring/report?season=2025/26").text
 
 
 def test_demo_pack_populates_empty_screens_without_duplicates(tmp_path, monkeypatch):

@@ -289,7 +289,7 @@ def monitoring(season: str = ""):
         watched = [row["player"] for row in db.execute("SELECT player FROM watchlist ORDER BY player").fetchall()]
     history = [{"id": row["id"], "season": row["season"], "label": row["label"], "imported_at": row["imported_at"], "player_count": len(json.loads(row["rows"]))} for row in snapshots]
     if not snapshots:
-        return {"snapshots": history, "changes": [], "message": "Import a dated player-stat snapshot to start monitoring."}
+        return {"snapshots": history, "changes": [], "alerts": [], "message": "Import a dated player-stat snapshot to start monitoring."}
     latest = snapshots[0]
     prior = next((row for row in snapshots[1:] if row["season"] == latest["season"]), None)
     current_rows = json.loads(latest["rows"])
@@ -301,7 +301,12 @@ def monitoring(season: str = ""):
         if current is None:
             continue
         changes.append({"name": name, "current": current, "previous": previous, "delta": {key: current[key] - previous[key] for key in ("minutes", "goals", "assists")} if previous else None})
-    return {"snapshots": history, "season": latest["season"], "latest": latest["label"], "previous": prior["label"] if prior else None, "changes": changes, "message": "Changes compare cumulative totals between the latest two snapshots in the same season." if prior else "Import another snapshot for the same season to see changes."}
+    alerts = []
+    for change in changes:
+        delta = change["delta"]
+        if delta and (delta["goals"] > 0 or delta["assists"] > 0):
+            alerts.append({"name": change["name"], "message": f"{delta['goals']:+} goals · {delta['assists']:+} assists since {prior['label']}", "snapshot_id": latest["id"]})
+    return {"snapshots": history, "season": latest["season"], "latest": latest["label"], "previous": prior["label"] if prior else None, "changes": changes, "alerts": alerts, "message": "Changes compare cumulative totals between the latest two snapshots in the same season." if prior else "Import another snapshot for the same season to see changes."}
 
 
 @app.get("/monitoring/report", response_class=HTMLResponse)
@@ -314,7 +319,9 @@ def monitoring_report(season: str = ""):
         movement = "No prior snapshot" if delta is None else f"{delta['minutes']:+} minutes · {delta['goals']:+} goals · {delta['assists']:+} assists"
         lines.append(f"<tr><td>{safe(change['name'])}</td><td>{safe(movement)}</td></tr>")
     rows = "".join(lines) or "<tr><td colspan='2'>No watchlisted players appear in this snapshot.</td></tr>"
-    return f"""<!doctype html><html lang='en'><head><meta charset='utf-8'><title>Halfspace watchlist update</title><style>body{{font-family:Arial,sans-serif;background:#f2f1e9;color:#171d1b}}main{{max-width:780px;background:white;border:3px solid #171d1b;box-shadow:8px 8px #171d1b;margin:40px auto;padding:36px}}h1{{font-size:42px;text-transform:uppercase}}.tag{{font-size:11px;letter-spacing:2px;font-weight:900;color:#47704c}}table{{width:100%;border-collapse:collapse}}th,td{{text-align:left;padding:14px;border-bottom:1px solid #ccd7c8}}button{{background:#c6fc63;border:2px solid #171d1b;padding:10px;font-weight:900}}@media print{{body{{background:white}}main{{border:0;box-shadow:none;margin:0}}button{{display:none}}}}</style></head><body><main><div class='tag'>HALFSPACE · WATCHLIST INTELLIGENCE</div><h1>Player updates</h1><p>{safe(result.get('season','No season'))} · Latest: {safe(result.get('latest','No snapshot'))} · Prior: {safe(result.get('previous') or 'None')}</p><p>{safe(result['message'])}</p><table><thead><tr><th>Player</th><th>Change</th></tr></thead><tbody>{rows}</tbody></table><p><button onclick='window.print()'>Print / save PDF</button></p></main></body></html>"""
+    alerts = "".join(f"<li><strong>{safe(item['name'])}</strong> · {safe(item['message'])}</li>" for item in result["alerts"])
+    alerts_html = f"<section><h2>Signals worth reviewing</h2><ul>{alerts}</ul></section>" if alerts else ""
+    return f"""<!doctype html><html lang='en'><head><meta charset='utf-8'><title>Halfspace watchlist brief</title><style>body{{font-family:Arial,sans-serif;background:#f2f1e9;color:#171d1b}}main{{max-width:780px;background:white;border:3px solid #171d1b;box-shadow:8px 8px #171d1b;margin:40px auto;padding:36px}}h1{{font-size:42px;text-transform:uppercase}}.tag{{font-size:11px;letter-spacing:2px;font-weight:900;color:#47704c}}table{{width:100%;border-collapse:collapse}}th,td{{text-align:left;padding:14px;border-bottom:1px solid #ccd7c8}}button{{background:#c6fc63;border:2px solid #171d1b;padding:10px;font-weight:900}}li{{margin:8px 0}}@media print{{body{{background:white}}main{{border:0;box-shadow:none;margin:0}}button{{display:none}}}}</style></head><body><main><div class='tag'>HALFSPACE · WATCHLIST INTELLIGENCE</div><h1>Player update brief</h1><p>{safe(result.get('season','No season'))} · Latest: {safe(result.get('latest','No snapshot'))} · Prior: {safe(result.get('previous') or 'None')}</p><p>{safe(result['message'])}</p>{alerts_html}<table><thead><tr><th>Player</th><th>Change</th></tr></thead><tbody>{rows}</tbody></table><p><button onclick='window.print()'>Print / save PDF</button></p></main></body></html>"""
 
 
 @app.get("/api/development")
