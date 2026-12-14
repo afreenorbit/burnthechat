@@ -51,10 +51,10 @@ Run the API checks with `python -m pip install -r requirements-dev.txt` and `pyt
 - Assess filled squad positions against same-role league peers and swap in suggested alternatives from the tactical board.
 - Log or import personal match totals and track your own development over time, with clearly labeled reference rates.
 - Export or import saved workspaces as JSON files to hand a research screen to another analyst.
-- Import dated player-stat CSV snapshots and inspect watchlist changes against the prior snapshot from the same season; export a printable update report.
+- Import dated player-stat CSV snapshots, inspect watchlist changes against the prior snapshot from the same season, mark performance signals reviewed, and export a printable update report.
 - Explore 2026/27 Championship U23 talent and results from an attributed, non-commercial public release. Click **Check latest public release** to fetch current source data on demand.
 - Open a weekly intelligence brief with results from the latest source week, season-to-date U23 leaders, and watchlist signals where snapshots exist. Check the latest public release from the Updates screen.
-- Share a saved workspace by link and collect analyst comments in its scouting room.
+- Share a saved workspace by link and collect analyst comments that refresh automatically while the scouting room is open.
 
 The Premier League scouting data is a fixed 2024/25 snapshot. Rankings describe statistical similarity within that dataset, not future performance or transfer value.
 The NWSL view uses different season summaries and does not use the Premier League similarity models. See [public data notes](data/PUBLIC_DATA.md) for coverage and attribution.
