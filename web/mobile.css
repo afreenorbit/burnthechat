@@ -1,1 +1,2 @@
 @media(max-width:550px){.sidebar nav{gap:0;display:flex;flex:1;justify-content:space-between}.sidebar .nav{padding:7px 3px;font-size:17px;min-width:27px}.sidebar .brand{margin-right:6px}.monitor-layout .top-line{align-items:start}.monitor-layout .top-line .secondary{max-width:120px;line-height:1.15}}
+@media(max-width:650px){.library-item,.library>.top-line{flex-wrap:wrap}.library-actions{flex-wrap:wrap;max-width:100%}.library-item .library-actions{width:100%}.library-actions button{white-space:normal}}
