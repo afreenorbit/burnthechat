@@ -140,3 +140,13 @@ def test_latest_release_check_uses_bounded_cache(monkeypatch):
     assert client.get("/api/league-pulse?fresh=true").status_code == 200
     assert len(calls) == 1
     service.SOURCE_CACHE.update({"data": None, "expires": 0.0})
+
+
+def test_weekly_brief_labels_season_rates_and_source_window():
+    client = TestClient(service.app)
+    result = client.get("/api/weekly-brief").json()
+    assert result["matches"] and result["talents"]
+    assert all(result["start"] <= match["date"] <= result["end"] for match in result["matches"])
+    assert "season-to-date" in result["method"]
+    report = client.get("/weekly-brief")
+    assert report.status_code == 200 and "11footy" in report.text and "Print / save PDF" in report.text

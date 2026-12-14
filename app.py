@@ -11,7 +11,7 @@ import time
 import urllib.error
 import urllib.request
 import zipfile
-from datetime import date
+from datetime import date, timedelta
 from functools import lru_cache
 from pathlib import Path
 from statistics import median
@@ -126,6 +126,21 @@ def league_pulse(fresh: bool = False):
     _, matches, release = live_championship_data() if fresh else championship_data()
     return {"season": release["season"], "built_at": release["built_at"], "source": release["source"],
             "matches": matches[:10]}
+
+
+@app.get("/api/weekly-brief")
+def weekly_brief(season: str = ""):
+    _, matches, release = championship_data()
+    end = date.fromisoformat(release["built_at"][:10])
+    start = end - timedelta(days=7)
+    recent = [match for match in matches if start.isoformat() <= match["date"] <= end.isoformat()]
+    talents = championship_players(position="", max_age=23, min_minutes=450, sort="contributions", fresh=False)["results"][:5]
+    updates = monitoring(season) if season else {"alerts": [], "latest": None, "previous": None}
+    return {"start": start.isoformat(), "end": end.isoformat(), "season": release["season"],
+            "source": release["source"], "built_at": release["built_at"], "matches": recent,
+            "talents": talents, "alerts": updates["alerts"], "watchlist_latest": updates.get("latest"),
+            "watchlist_previous": updates.get("previous"),
+            "method": "Match results are from the seven days ending at the latest available source release. Talent rates are season-to-date, not weekly player statistics. Watchlist signals require two imported snapshots."}
 
 
 @app.get("/api/women")
@@ -355,6 +370,16 @@ def monitoring_report(season: str = ""):
     alerts = "".join(f"<li><strong>{safe(item['name'])}</strong> · {safe(item['message'])}</li>" for item in result["alerts"])
     alerts_html = f"<section><h2>Signals worth reviewing</h2><ul>{alerts}</ul></section>" if alerts else ""
     return f"""<!doctype html><html lang='en'><head><meta charset='utf-8'><title>Halfspace watchlist brief</title><style>body{{font-family:Arial,sans-serif;background:#f2f1e9;color:#171d1b}}main{{max-width:780px;background:white;border:3px solid #171d1b;box-shadow:8px 8px #171d1b;margin:40px auto;padding:36px}}h1{{font-size:42px;text-transform:uppercase}}.tag{{font-size:11px;letter-spacing:2px;font-weight:900;color:#47704c}}table{{width:100%;border-collapse:collapse}}th,td{{text-align:left;padding:14px;border-bottom:1px solid #ccd7c8}}button{{background:#c6fc63;border:2px solid #171d1b;padding:10px;font-weight:900}}li{{margin:8px 0}}@media print{{body{{background:white}}main{{border:0;box-shadow:none;margin:0}}button{{display:none}}}}</style></head><body><main><div class='tag'>HALFSPACE · WATCHLIST INTELLIGENCE</div><h1>Player update brief</h1><p>{safe(result.get('season','No season'))} · Latest: {safe(result.get('latest','No snapshot'))} · Prior: {safe(result.get('previous') or 'None')}</p><p>{safe(result['message'])}</p>{alerts_html}<table><thead><tr><th>Player</th><th>Change</th></tr></thead><tbody>{rows}</tbody></table><p><button onclick='window.print()'>Print / save PDF</button></p></main></body></html>"""
+
+
+@app.get("/weekly-brief", response_class=HTMLResponse)
+def weekly_brief_report(season: str = ""):
+    result = weekly_brief(season)
+    safe = html.escape
+    matches = "".join(f"<tr><td>{safe(row['date'])}</td><td>{safe(row['home'])} {safe(row['home_goals'])}–{safe(row['away_goals'])} {safe(row['away'])}</td></tr>" for row in result["matches"])
+    talents = "".join(f"<tr><td>{safe(row['name'])}</td><td>{safe(row['club'])}</td><td>{row['contributions_per90']} G+A / 90</td></tr>" for row in result["talents"])
+    alerts = "".join(f"<li>{safe(row['name'])}: {safe(row['message'])}</li>" for row in result["alerts"])
+    return f"""<!doctype html><html lang='en'><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>Halfspace weekly brief</title><style>body{{font-family:Arial,sans-serif;background:#f2f1e9;color:#171d1b;margin:0}}main{{max-width:840px;margin:35px auto;background:#fff;border:3px solid #171d1b;box-shadow:8px 8px #171d1b;padding:35px}}h1{{font-size:44px;text-transform:uppercase;line-height:1}}h2{{font-size:20px;text-transform:uppercase;margin-top:30px}}.tag{{font-size:11px;font-weight:900;letter-spacing:2px;color:#47704c}}table{{width:100%;border-collapse:collapse}}th,td{{text-align:left;padding:10px;border-bottom:1px solid #d6dfd3;font-size:13px}}th{{font-size:10px;text-transform:uppercase}}.note{{font-size:11px;line-height:1.5;color:#607066}}button{{background:#c6fc63;border:2px solid #171d1b;padding:10px 16px;font-weight:900}}@media print{{body{{background:white}}main{{margin:0;border:0;box-shadow:none;padding:8px}}button{{display:none}}}}</style></head><body><main><div class='tag'>HALFSPACE · INTELLIGENCE BRIEF</div><h1>Week in focus</h1><p>{safe(result['start'])} to {safe(result['end'])} · {safe(result['season'])} Championship · Source: 11footy</p><h2>Results in this source week</h2><table><thead><tr><th>Date</th><th>Match</th></tr></thead><tbody>{matches or '<tr><td colspan="2">No matches in this source week.</td></tr>'}</tbody></table><h2>U23 season leaders</h2><table><thead><tr><th>Player</th><th>Club</th><th>Season rate</th></tr></thead><tbody>{talents}</tbody></table><h2>Watchlist signals</h2>{'<ul>'+alerts+'</ul>' if alerts else '<p>No watchlist signals in the selected snapshot pair.</p>'}<p class='note'>{safe(result['method'])} Source release: {safe(result['built_at'])}. 11footy data is CC BY-NC 4.0.</p><button onclick='window.print()'>Print / save PDF</button></main></body></html>"""
 
 
 @app.get("/api/development")
