@@ -79,6 +79,16 @@ def test_development_history_and_context(tmp_path, monkeypatch):
     assert client.delete(f"/api/development/{created.json()['id']}").status_code == 204
 
 
+def test_learning_progress_persists_completed_lessons(tmp_path, monkeypatch):
+    monkeypatch.setattr(service, "DB", tmp_path / "learning.db")
+    client = TestClient(service.app)
+    assert client.get("/api/learning/progress").json() == {}
+    assert client.post("/api/learning/progress", json={"concept": "false-nine", "score": 1}).status_code == 201
+    assert client.post("/api/learning/progress", json={"concept": "false-nine", "score": 0}).json()["completed"] is True
+    assert client.get("/api/learning/progress").json()["false-nine"]["score"] == 1
+    assert client.post("/api/learning/progress", json={"concept": "unknown", "score": 1}).status_code == 422
+
+
 def test_watchlist_snapshot_changes_stay_within_season(tmp_path, monkeypatch):
     monkeypatch.setattr(service, "DB", tmp_path / "monitoring.db")
     client = TestClient(service.app)
