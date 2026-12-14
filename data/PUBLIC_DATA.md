@@ -15,7 +15,9 @@ different available metrics and has no trained similarity embeddings here.
 [CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/). Credit:
 **11footy**. This dataset is for non-commercial use. The refresh script
 downloads the latest release and rewrites these extracts. Its release timestamp
-is shown in the app; the data is not a real-time feed. Championship scouting
+is shown in the app. The **Check latest public release** button reads newer
+source data in memory for the active session, with a one-hour cache; it does
+not automatically commit or deploy new data. The data is not a real-time feed. Championship scouting
 rates use this dataset's season totals and are kept separate from the Premier
 League similarity models. Match rows are included only to show recent results.
 

@@ -319,7 +319,7 @@ We shouldn't attempt to build everything at once. The complete vision is the pro
 
 **Development checklist**
 
-16/21 complete; 2 partial; 3 future data or hosting dependent.
+21/21 feature areas have an interactive screen or action. Coverage and delivery limits are stated below.
 
 ### **P0 — Core hackathon submission**
 
@@ -369,7 +369,7 @@ Collaborative scouting
 
 Interactive football education
 
-Hidden Gems currently covers young Premier League players and a separate NWSL view; smaller leagues need reliable datasets. Monitoring compares imported season snapshots and produces printable updates; automatic alerts, scheduled weekly reports, and live feeds require a hosted data refresh source. Analysts can exchange workspace files, while simultaneous collaboration is future work. Financial constraints remain data dependent.
+Hidden Gems includes young Premier League players, the 2026/27 Championship, and a separate NWSL view. The Championship screen checks the latest available public release on demand and shows its timestamp; it is not a live score feed. Monitoring compares imported season snapshots and highlights performance signals, while the guided demo supplies illustrative checkpoints. The weekly intelligence brief is available on demand and is anchored to the latest source release week; scheduled delivery needs a hosted job. Shared scouting rooms support link-based analyst comments, while simultaneous coediting and private accounts are future work. Financial constraints remain dependent on reliable transfer-value data.
 
 ## **10. The perfect hackathon demo**
 
