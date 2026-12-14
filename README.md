@@ -11,6 +11,12 @@ python -m uvicorn app:app --reload
 
 Open http://127.0.0.1:8000. The app uses a local 2024/25 Premier League player dataset and three trained similarity representations. Saved workspaces and watchlists are stored in `halfspace.db` on your machine.
 
+## Demo video
+
+[![Watch the 52-second Halfspace demo](demo/poster.png)](demo/halfspace-demo.mp4)
+
+The walkthrough shows the populated OpenUI workspace, live recruitment controls, player comparison, squad fit, a newly model-generated tactical screen, and a saved workspace reopened from the library.
+
 Click **Open interactive demo** on the Overview screen to jump directly into a populated OpenUI recruitment workspace with ranking, comparison, and tactical panels. It also adds an example watchlist, monitoring checkpoints, and player development journey. The example checkpoints and amateur match entries are illustrative; the published player datasets keep their own source and season labels. Each research screen also has an example or useful initial data.
 
 ## OpenUI workspaces
