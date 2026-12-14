@@ -75,6 +75,14 @@ def women_catalogue():
         return list(csv.DictReader(file))
 
 
+@lru_cache(maxsize=1)
+def english_women_data():
+    with (DATA / "women_english_matches.csv").open(encoding="utf-8", newline="") as file:
+        matches = list(csv.DictReader(file))
+    release = json.loads((DATA / "women_english_release.json").read_text(encoding="utf-8"))
+    return matches, release
+
+
 def championship_data():
     with (DATA / "championship_current.csv").open(encoding="utf-8", newline="") as file:
         players = list(csv.DictReader(file))
@@ -157,6 +165,33 @@ def women_players(q: str = "", position: str = "", club: str = "", max_age: int 
         results.append({"name": row["Player"], "club": row["Club"], "position": row["Position"], "age": age, "minutes": minutes, "goals_per90": number(row["GoalsPer90"]), "assists_per90": number(row["AssistsPer90"]), "xg_per90": number(row["XGPer90"]), "xa_per90": number(row["XAPer90"]), "sort_value": number(row[sort]) or 0})
     results.sort(key=lambda item: (-item["sort_value"], -item["minutes"], item["name"]))
     return {"season": "2024 NWSL", "metric": sort, "population": len(results), "results": results[:100]}
+
+
+@app.get("/api/women/english")
+def english_women_league(tier: int = Query(1, ge=1, le=2)):
+    matches, release = english_women_data()
+    selected = [row for row in matches if row["tier"] == str(tier)]
+    table: dict[str, dict[str, object]] = {}
+    for match in selected:
+        home, away = match["home_team_name"], match["away_team_name"]
+        home_goals, away_goals = int(match["home_team_score"]), int(match["away_team_score"])
+        for name, goals_for, goals_against in ((home, home_goals, away_goals), (away, away_goals, home_goals)):
+            row = table.setdefault(name, {"team": name, "played": 0, "wins": 0, "draws": 0, "losses": 0, "goals_for": 0, "goals_against": 0, "points": 0})
+            row["played"] += 1
+            row["goals_for"] += goals_for
+            row["goals_against"] += goals_against
+            row["wins" if goals_for > goals_against else "losses" if goals_for < goals_against else "draws"] += 1
+            row["points"] += 3 if goals_for > goals_against else 1 if goals_for == goals_against else 0
+    standings = [{**row, "goal_difference": row["goals_for"] - row["goals_against"]} for row in table.values()]
+    standings.sort(key=lambda row: (-row["points"], -row["goal_difference"], -row["goals_for"], row["team"]))
+    meta = release["seasons"][str(tier)]
+    return {"division": "Women's Super League" if tier == 1 else "Women's Championship", "season": meta["season"],
+            "last_match": meta["last_match"], "checked_at": release["checked_at"], "source": release["source"],
+            "license": release["license"], "standings": standings,
+            "matches": [{"date": row["date"], "home": row["home_team_name"], "away": row["away_team_name"],
+                         "home_goals": int(row["home_team_score"]), "away_goals": int(row["away_team_score"])}
+                        for row in sorted(selected, key=lambda row: row["date"], reverse=True)[:8]],
+            "method": "Match-derived points use 3 for a win and 1 for a draw; official deductions are not included."}
 
 
 def database():

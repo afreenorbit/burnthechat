@@ -9,6 +9,17 @@ The app keeps leagues and seasons separate. Some Premier League names could
 not be matched confidently and have no age filter value. The NWSL dataset has
 different available metrics and has no trained similarity embeddings here.
 
+`women_english_matches.csv` is a compact extract of the latest recorded
+Women's Super League and Women's Championship seasons in the
+[English Women's Football Database](https://github.com/probjects/ewf-database).
+It is derived from `ewf_matches.csv` and is licensed **CC BY-SA 4.0** under
+the same terms as the source. Credit: The English Women's Football Database.
+`women_english_release.json` records the season, latest match date, and date
+the extract was checked. The app derives a results table using three points
+for a win and one for a draw; official point deductions are not represented.
+This is team-level historical coverage, separate from NWSL player summaries.
+Run `python scripts/refresh_women_data.py` to review a newer source extract.
+
 `championship_current.csv`, `championship_matches.csv`, and
 `championship_release.json` are compact extracts from
 [11footy](https://github.com/fm-devlab/11footy-dataset), licensed
