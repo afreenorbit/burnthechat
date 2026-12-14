@@ -7,3 +7,9 @@ halfspace.db
 ui/node_modules/
 ui/dist/
 data/*.rda
+demo/raw/
+demo/raw-walkthrough.webm
+demo/soundtrack.wav
+demo/contact-sheet.png
+demo/final-contact-sheet.png
+demo/endcard.png
