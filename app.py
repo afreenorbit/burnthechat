@@ -7,8 +7,10 @@ import math
 import os
 import secrets
 import sqlite3
+import time
 import urllib.error
 import urllib.request
+import zipfile
 from datetime import date
 from functools import lru_cache
 from pathlib import Path
@@ -21,6 +23,7 @@ from pydantic import BaseModel, Field
 from dotenv import load_dotenv
 
 from analysis import METRICS, PRESETS, profile_percentiles, rank_players
+from scripts.refresh_open_data import fetch_compact
 
 ROOT = Path(__file__).resolve().parent
 load_dotenv(ROOT / ".env")
@@ -29,6 +32,7 @@ DB = ROOT / "halfspace.db"
 MODELS = ("standard", "siamese", "triplet")
 
 app = FastAPI(title="Halfspace")
+SOURCE_CACHE: dict[str, object] = {"expires": 0.0, "data": None}
 
 
 def number(value: str | None) -> float | None:
@@ -80,11 +84,22 @@ def championship_data():
     return players, matches, release
 
 
+def live_championship_data():
+    if SOURCE_CACHE["data"] is not None and time.monotonic() < SOURCE_CACHE["expires"]:
+        return SOURCE_CACHE["data"]
+    try:
+        players, matches, release = fetch_compact()
+    except (OSError, ValueError, KeyError, urllib.error.URLError, zipfile.BadZipFile) as error:
+        raise HTTPException(503, "Latest public release unavailable; saved season data is still ready") from error
+    SOURCE_CACHE.update({"data": (players, matches, release), "expires": time.monotonic() + 3600})
+    return SOURCE_CACHE["data"]
+
+
 @app.get("/api/championship")
-def championship_players(position: str = "", max_age: int = Query(0, ge=0), min_minutes: int = Query(450, ge=0), sort: str = "contributions"):
+def championship_players(position: str = "", max_age: int = Query(0, ge=0), min_minutes: int = Query(450, ge=0), sort: str = "contributions", fresh: bool = False):
     if sort not in ("contributions", "goals", "assists", "minutes"):
         raise HTTPException(422, "Choose a supported ranking")
-    players, _, release = championship_data()
+    players, _, release = live_championship_data() if fresh else championship_data()
     year = int(release["built_at"][:4])
     output = []
     for row in players:
@@ -102,13 +117,13 @@ def championship_players(position: str = "", max_age: int = Query(0, ge=0), min_
                        "contributions_per90": round((goals + assists) * 90 / minutes, 2)})
     key = {"contributions": "contributions_per90", "goals": "goals_per90", "assists": "assists_per90", "minutes": "minutes"}[sort]
     output.sort(key=lambda row: (-row[key], -row["minutes"], row["name"]))
-    return {"season": release["season"], "built_at": release["built_at"], "source": release["source"],
+    return {"season": release["season"], "built_at": release["built_at"], "source": release["source"], "checked_latest": fresh,
             "license": release["license"], "population": len(output), "results": output[:100]}
 
 
 @app.get("/api/league-pulse")
-def league_pulse():
-    _, matches, release = championship_data()
+def league_pulse(fresh: bool = False):
+    _, matches, release = live_championship_data() if fresh else championship_data()
     return {"season": release["season"], "built_at": release["built_at"], "source": release["source"],
             "matches": matches[:10]}
 
