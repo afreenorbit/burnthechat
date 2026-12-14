@@ -11,6 +11,8 @@ python -m uvicorn app:app --reload
 
 Open http://127.0.0.1:8000. The app uses a local 2024/25 Premier League player dataset and three trained similarity representations. Saved workspaces and watchlists are stored in `halfspace.db` on your machine.
 
+Click **Load guided demo** on the Overview screen to add an example recruitment workspace, watchlist, monitoring checkpoints, and player development journey. The example checkpoints and amateur match entries are illustrative; the published player datasets keep their own source and season labels. Each research screen also has an example or useful initial data.
+
 ## OpenUI workspaces
 
 The **Create** screen uses an OpenUI component library to render task-specific discovery, comparison, tactics, and learning screens. It works locally with an intent-based composer. To enable model-generated OpenUI Lang, set `THESYS_API_KEY` on the server or in a local `.env` file. You can optionally set `THESYS_MODEL`; the default is `google/gemini-3.5-flash-free`.
@@ -44,7 +46,10 @@ Run the API checks with `python -m pip install -r requirements-dev.txt` and `pyt
 - Log or import personal match totals and track your own development over time, with clearly labeled reference rates.
 - Export or import saved workspaces as JSON files to hand a research screen to another analyst.
 - Import dated player-stat CSV snapshots and inspect watchlist changes against the prior snapshot from the same season; export a printable update report.
+- Explore 2026/27 Championship U23 talent and results from an attributed, non-commercial public release. Click **Check latest public release** to fetch current source data on demand.
+- Open a weekly intelligence brief with results from the latest source week, season-to-date U23 leaders, and watchlist signals where snapshots exist.
+- Share a saved workspace by link and collect analyst comments in its scouting room.
 
-The data is a fixed 2024/25 snapshot. Rankings describe statistical similarity within that dataset, not future performance or transfer value.
+The Premier League scouting data is a fixed 2024/25 snapshot. Rankings describe statistical similarity within that dataset, not future performance or transfer value.
 The NWSL view uses different season summaries and does not use the Premier League similarity models. See [public data notes](data/PUBLIC_DATA.md) for coverage and attribution.
-Updates require imported snapshots with `Player Name,Minutes,Goals,Assists` columns. The app does not claim a live feed when no current data is available.
+Watchlist changes require two cumulative snapshots with `Player Name,Minutes,Goals,Assists` columns; the guided demo loads labeled example checkpoints. The Championship view checks the latest 11footy release on demand and shows its date. It is not a live score feed. To update the compact checked-in snapshot manually, run `python scripts/refresh_open_data.py` and review the resulting data files before committing. The weekly brief is generated on demand, not delivered on a schedule. Shared scouting links allow comments; they do not provide simultaneous editing or private user accounts.
