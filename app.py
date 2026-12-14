@@ -230,6 +230,12 @@ def database():
         rows TEXT NOT NULL,
         imported_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
     )""")
+    connection.execute("""CREATE TABLE IF NOT EXISTS alert_reads (
+        snapshot_id INTEGER NOT NULL,
+        player TEXT NOT NULL,
+        reviewed_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        PRIMARY KEY(snapshot_id,player)
+    )""")
     connection.execute("""CREATE TABLE IF NOT EXISTS shares (
         token TEXT PRIMARY KEY,
         workspace_id INTEGER NOT NULL UNIQUE,
@@ -378,6 +384,7 @@ def monitoring(season: str = ""):
     with database() as db:
         snapshots = db.execute("SELECT * FROM snapshots WHERE (?='' OR season=?) ORDER BY id DESC", (season, season)).fetchall()
         watched = [row["player"] for row in db.execute("SELECT player FROM watchlist ORDER BY player").fetchall()]
+        reviewed = {(row["snapshot_id"], row["player"]) for row in db.execute("SELECT snapshot_id,player FROM alert_reads").fetchall()}
     history = [{"id": row["id"], "season": row["season"], "label": row["label"], "imported_at": row["imported_at"], "player_count": len(json.loads(row["rows"]))} for row in snapshots]
     if not snapshots:
         return {"snapshots": history, "changes": [], "alerts": [], "message": "Import a dated player-stat snapshot to start monitoring."}
@@ -396,8 +403,18 @@ def monitoring(season: str = ""):
     for change in changes:
         delta = change["delta"]
         if delta and (delta["goals"] > 0 or delta["assists"] > 0):
-            alerts.append({"name": change["name"], "message": f"{delta['goals']:+} goals · {delta['assists']:+} assists since {prior['label']}", "snapshot_id": latest["id"]})
+            alerts.append({"name": change["name"], "message": f"{delta['goals']:+} goals · {delta['assists']:+} assists since {prior['label']}", "snapshot_id": latest["id"], "reviewed": (latest["id"], change["name"]) in reviewed})
     return {"snapshots": history, "season": latest["season"], "latest": latest["label"], "previous": prior["label"] if prior else None, "changes": changes, "alerts": alerts, "message": "Changes compare cumulative totals between the latest two snapshots in the same season." if prior else "Import another snapshot for the same season to see changes."}
+
+
+@app.post("/api/monitoring/alerts/{snapshot_id}/{name}/review")
+def review_monitoring_alert(snapshot_id: int, name: str):
+    if not any(alert["snapshot_id"] == snapshot_id and alert["name"] == name for alert in monitoring()["alerts"]):
+        raise HTTPException(404, "Alert not found in the latest snapshot")
+    with database() as db:
+        db.execute("INSERT OR IGNORE INTO alert_reads(snapshot_id,player) VALUES(?,?)", (snapshot_id, name))
+        db.commit()
+    return {"reviewed": True}
 
 
 @app.get("/monitoring/report", response_class=HTMLResponse)

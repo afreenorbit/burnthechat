@@ -91,6 +91,11 @@ def test_watchlist_snapshot_changes_stay_within_season(tmp_path, monkeypatch):
     monitored = client.get("/api/monitoring?season=2025/26").json()
     assert monitored["changes"][0]["delta"] == {"minutes": 90, "goals": 1, "assists": 0}
     assert monitored["alerts"][0]["name"] == "Ben White"
+    alert = monitored["alerts"][0]
+    assert alert["reviewed"] is False
+    assert client.post(f"/api/monitoring/alerts/{alert['snapshot_id']}/Ben%20White/review").status_code == 200
+    assert client.get("/api/monitoring?season=2025/26").json()["alerts"][0]["reviewed"] is True
+    assert client.post("/api/monitoring/alerts/999/Unknown/review").status_code == 404
     assert "Ben White" in client.get("/monitoring/report?season=2025/26").text
     assert "Signals worth reviewing" in client.get("/monitoring/report?season=2025/26").text
 
