@@ -157,3 +157,20 @@ def test_weekly_brief_labels_season_rates_and_source_window():
     assert "season-to-date" in result["method"]
     report = client.get("/weekly-brief")
     assert report.status_code == 200 and "11footy" in report.text and "Print / save PDF" in report.text
+
+
+def test_weekly_brief_can_check_latest_and_build_artifact(tmp_path, monkeypatch):
+    from scripts.build_weekly_brief import build
+
+    saved = service.championship_data()
+    monkeypatch.setattr(service, "fetch_compact", lambda: saved)
+    service.SOURCE_CACHE.update({"data": None, "expires": 0.0})
+    client = TestClient(service.app)
+    current = client.get("/api/weekly-brief?fresh=true").json()
+    assert current["checked_latest"] is True and current["built_at"] == saved[2]["built_at"]
+    assert client.get("/weekly-brief?fresh=true").status_code == 200
+    result = build(tmp_path / "brief", fresh=False)
+    assert result["source_release"] == saved[2]["built_at"]
+    assert (tmp_path / "brief" / "weekly-brief.html").exists()
+    assert (tmp_path / "brief" / "weekly-brief.json").exists()
+    service.SOURCE_CACHE.update({"data": None, "expires": 0.0})

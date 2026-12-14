@@ -137,14 +137,14 @@ def league_pulse(fresh: bool = False):
 
 
 @app.get("/api/weekly-brief")
-def weekly_brief(season: str = ""):
-    _, matches, release = championship_data()
+def weekly_brief(season: str = "", fresh: bool = False):
+    _, matches, release = live_championship_data() if fresh else championship_data()
     end = date.fromisoformat(release["built_at"][:10])
     start = end - timedelta(days=7)
     recent = [match for match in matches if start.isoformat() <= match["date"] <= end.isoformat()]
-    talents = championship_players(position="", max_age=23, min_minutes=450, sort="contributions", fresh=False)["results"][:5]
+    talents = championship_players(position="", max_age=23, min_minutes=450, sort="contributions", fresh=fresh)["results"][:5]
     updates = monitoring(season) if season else {"alerts": [], "latest": None, "previous": None}
-    return {"start": start.isoformat(), "end": end.isoformat(), "season": release["season"],
+    return {"start": start.isoformat(), "end": end.isoformat(), "season": release["season"], "checked_latest": fresh,
             "source": release["source"], "built_at": release["built_at"], "matches": recent,
             "talents": talents, "alerts": updates["alerts"], "watchlist_latest": updates.get("latest"),
             "watchlist_previous": updates.get("previous"),
@@ -416,8 +416,8 @@ def monitoring_report(season: str = ""):
 
 
 @app.get("/weekly-brief", response_class=HTMLResponse)
-def weekly_brief_report(season: str = ""):
-    result = weekly_brief(season)
+def weekly_brief_report(season: str = "", fresh: bool = False):
+    result = weekly_brief(season, fresh)
     safe = html.escape
     matches = "".join(f"<tr><td>{safe(row['date'])}</td><td>{safe(row['home'])} {safe(row['home_goals'])}–{safe(row['away_goals'])} {safe(row['away'])}</td></tr>" for row in result["matches"])
     talents = "".join(f"<tr><td>{safe(row['name'])}</td><td>{safe(row['club'])}</td><td>{row['contributions_per90']} G+A / 90</td></tr>" for row in result["talents"])
