@@ -102,6 +102,7 @@ def test_demo_pack_populates_empty_screens_without_duplicates(tmp_path, monkeypa
     assert len(client.get("/api/development?player=Demo%20Player").json()) == 3
     workspaces = client.get("/api/workspaces").json()
     assert len(workspaces) == 1 and workspaces[0]["state"]["mode"] == "demo"
+    assert len(workspaces[0]["state"]["interactive"]["tactics"]["squad"]) == 11
 
 
 def test_current_championship_data_has_provenance_and_age_filter():

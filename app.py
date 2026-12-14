@@ -215,7 +215,7 @@ def database():
 def load_demo():
     """Install an idempotent, clearly labeled example research journey."""
     examples = ("Bukayo Saka", "Cole Palmer", "Declan Rice")
-    _, stats, names, _ = catalogue()
+    metadata, stats, names, _ = catalogue()
     if any(name not in names for name in examples):
         raise HTTPException(500, "Example players are unavailable")
     with database() as db:
@@ -243,12 +243,20 @@ def load_demo():
                 db.execute("INSERT INTO development(player,position,played_on,minutes,goals,assists,note) VALUES(?,?,?,?,?,?,?)",
                            (demo_player, "MID", day, minutes, goals, assists, note))
         objective = "Rebuild my club midfield"
+        roles = ["FWD"] * 3 + ["MID"] * 3 + ["DEF"] * 4 + ["GKP"]
+        ranked = {role: iter(rank_players(metadata, stats, role, 900, 0, {}, 20, number)["results"]) for role in PRESETS}
+        squad = {str(index): next(ranked[role])["name"] for index, role in enumerate(roles)}
         state = {"objective": objective, "program": local_program(objective), "mode": "demo",
                  "interactive": {"comparison": ["Bukayo Saka", "Cole Palmer"],
-                                 "ranking": {"position": "MID", "minutes": 900, "weights": PRESETS["MID"]}}}
-        exists = db.execute("SELECT 1 FROM workspaces WHERE kind='generated' AND title='Demo · Midfield rebuild'").fetchone()
+                                 "ranking": {"position": "MID", "minutes": 900, "weights": PRESETS["MID"]},
+                                 "tactics": {"formation": "4-3-3", "squad": squad}}}
+        exists = db.execute("SELECT id,state FROM workspaces WHERE kind='generated' AND title='Demo · Midfield rebuild'").fetchone()
         if not exists:
             db.execute("INSERT INTO workspaces(title,kind,state) VALUES(?,?,?)", ("Demo · Midfield rebuild", "generated", json.dumps(state)))
+        else:
+            saved_state = json.loads(exists["state"])
+            if saved_state.get("mode") == "demo" and not saved_state.get("interactive", {}).get("tactics", {}).get("squad"):
+                db.execute("UPDATE workspaces SET state=? WHERE id=?", (json.dumps(state), exists["id"]))
         db.commit()
     return {"loaded": True, "watchlist": len(examples), "snapshots": 2, "matches": 3, "workspace": "Demo · Midfield rebuild"}
 
