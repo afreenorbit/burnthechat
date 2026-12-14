@@ -23,6 +23,12 @@ def test_rankings_and_women_are_separate():
     women = client.get("/api/women?max_age=23&min_minutes=900").json()
     assert women["season"] == "2024 NWSL"
     assert all(player["age"] <= 23 and player["minutes"] >= 900 for player in women["results"])
+    for tier, label in ((1, "Women's Super League"), (2, "Women's Championship")):
+        league = client.get(f"/api/women/english?tier={tier}").json()
+        assert league["division"] == label and league["license"] == "CC BY-SA 4.0"
+        assert league["standings"] and league["matches"]
+        assert all(row["played"] == row["wins"] + row["draws"] + row["losses"] for row in league["standings"])
+        assert all(league["standings"][i]["points"] >= league["standings"][i + 1]["points"] for i in range(len(league["standings"]) - 1))
 
 
 def test_squad_assessment_identifies_lowest_scoring_role():

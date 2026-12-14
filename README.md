@@ -44,7 +44,7 @@ Run the API checks with `python -m pip install -r requirements-dev.txt` and `pyt
 - Keep player-specific scouting notes and open a printable report with per-90 evidence and model consensus.
 - Try formations in the generated tactical board, assign players by position, and inspect ranked candidates for each slot.
 - Compare within-position per-90 percentiles on an interactive radar chart.
-- Filter the 2024/25 Premier League player pool by age where a confident age match exists, and explore a separate 2024 NWSL player view.
+- Filter the 2024/25 Premier League player pool by age where a confident age match exists, explore a separate 2024 NWSL player view, and inspect recorded 2024/25 Women's Super League and Women's Championship results.
 - Keep a central watchlist across workspaces and return to player profiles, notes, and reports.
 - Work through interactive learning cards for concepts such as a false nine, an inverted fullback, and expected goals.
 - Build a recruitment workspace that combines an adjustable shortlist, candidate comparison, and squad placement.
