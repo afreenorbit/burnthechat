@@ -46,7 +46,7 @@ Run the API checks with `python -m pip install -r requirements-dev.txt` and `pyt
 - Compare within-position per-90 percentiles on an interactive radar chart.
 - Filter the 2024/25 Premier League player pool by age where a confident age match exists, explore a separate 2024 NWSL player view, and inspect recorded 2024/25 Women's Super League and Women's Championship results.
 - Keep a central watchlist across workspaces and return to player profiles, notes, and reports.
-- Work through interactive learning cards for concepts such as a false nine, an inverted fullback, and expected goals.
+- Work through a dedicated Learn screen for the false nine, inverted fullback, and expected goals; move the pitch example, answer a short question, and return to saved completion progress.
 - Build a recruitment workspace that combines an adjustable shortlist, candidate comparison, and squad placement.
 - Assess filled squad positions against same-role league peers and swap in suggested alternatives from the tactical board.
 - Log or import personal match totals and track your own development over time, with clearly labeled reference rates.

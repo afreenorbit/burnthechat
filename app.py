@@ -236,6 +236,11 @@ def database():
         reviewed_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
         PRIMARY KEY(snapshot_id,player)
     )""")
+    connection.execute("""CREATE TABLE IF NOT EXISTS learning_progress (
+        concept TEXT PRIMARY KEY,
+        score INTEGER NOT NULL,
+        updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+    )""")
     connection.execute("""CREATE TABLE IF NOT EXISTS shares (
         token TEXT PRIMARY KEY,
         workspace_id INTEGER NOT NULL UNIQUE,
@@ -352,6 +357,34 @@ class DevelopmentEntry(BaseModel):
     goals: int = Field(ge=0, le=20)
     assists: int = Field(ge=0, le=20)
     note: str = Field(default="", max_length=500)
+
+
+class LearningProgress(BaseModel):
+    concept: str = Field(min_length=1, max_length=40)
+    score: int = Field(ge=0, le=1)
+
+
+LEARNING_CONCEPTS = {"false-nine", "inverted-fullback", "expected-goals"}
+
+
+@app.get("/api/learning/progress")
+def learning_progress():
+    with database() as db:
+        rows = db.execute("SELECT concept,score,updated_at FROM learning_progress ORDER BY concept").fetchall()
+    return {row["concept"]: {"score": row["score"], "updated_at": row["updated_at"]} for row in rows}
+
+
+@app.post("/api/learning/progress", status_code=201)
+def save_learning_progress(progress: LearningProgress):
+    if progress.concept not in LEARNING_CONCEPTS:
+        raise HTTPException(422, "Unknown lesson")
+    with database() as db:
+        db.execute("""INSERT INTO learning_progress(concept,score) VALUES(?,?)
+                      ON CONFLICT(concept) DO UPDATE SET score=MAX(score,excluded.score),updated_at=CURRENT_TIMESTAMP""",
+                   (progress.concept, progress.score))
+        db.commit()
+        saved = db.execute("SELECT score FROM learning_progress WHERE concept=?", (progress.concept,)).fetchone()["score"]
+    return {"concept": progress.concept, "completed": saved == 1}
 
 
 class SnapshotPlayer(BaseModel):
