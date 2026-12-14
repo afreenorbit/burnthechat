@@ -128,3 +128,15 @@ def test_shared_workspace_comments_use_private_link(tmp_path, monkeypatch):
     assert shared["comments"][0]["body"] == "Watch the passing range"
     assert client.delete(f"/api/workspaces/{workspace_id}").status_code == 204
     assert client.get(f"/api/shared/{token}").status_code == 404
+
+
+def test_latest_release_check_uses_bounded_cache(monkeypatch):
+    client = TestClient(service.app)
+    calls = []
+    saved = service.championship_data()
+    monkeypatch.setattr(service, "fetch_compact", lambda: (calls.append(1), saved)[1])
+    service.SOURCE_CACHE.update({"data": None, "expires": 0.0})
+    assert client.get("/api/championship?fresh=true").json()["checked_latest"] is True
+    assert client.get("/api/league-pulse?fresh=true").status_code == 200
+    assert len(calls) == 1
+    service.SOURCE_CACHE.update({"data": None, "expires": 0.0})

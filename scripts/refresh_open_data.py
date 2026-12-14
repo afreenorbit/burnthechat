@@ -26,7 +26,7 @@ def download(url: str) -> zipfile.ZipFile:
         return zipfile.ZipFile(io.BytesIO(response.read()))
 
 
-def refresh() -> dict[str, object]:
+def fetch_compact() -> tuple[list[dict[str, str]], list[dict[str, str]], dict[str, str]]:
     with urllib.request.urlopen(urllib.request.Request(RELEASE, headers=HEADERS), timeout=20) as response:
         release = json.load(response)
     assets = {asset["name"]: asset["browser_download_url"] for asset in release["assets"]}
@@ -55,12 +55,6 @@ def refresh() -> dict[str, object]:
             "shots": row["shots"], "key_passes": row["key_passes"],
         })
     players.sort(key=lambda row: (row["name"], row["club"]))
-    output = ROOT / "data" / "championship_current.csv"
-    with output.open("w", encoding="utf-8", newline="") as file:
-        writer = csv.DictWriter(file, fieldnames=list(players[0]))
-        writer.writeheader()
-        writer.writerows(players)
-
     recent = []
     for row in matches:
         if row["season_id"] != season["season_id"] or row["status"] != "played":
@@ -69,12 +63,23 @@ def refresh() -> dict[str, object]:
                        "away": teams.get(row["away_team_id"], "Unknown"), "home_goals": row["home_goals"],
                        "away_goals": row["away_goals"]})
     recent.sort(key=lambda row: row["date"], reverse=True)
+    metadata = {"season": season["name"], "built_at": built_at, "release": release["tag_name"], "source": "11footy", "license": "CC BY-NC 4.0"}
+    return players, recent[:48], metadata
+
+
+def refresh() -> dict[str, object]:
+    players, recent, metadata = fetch_compact()
+    output = ROOT / "data" / "championship_current.csv"
+    with output.open("w", encoding="utf-8", newline="") as file:
+        writer = csv.DictWriter(file, fieldnames=list(players[0]))
+        writer.writeheader()
+        writer.writerows(players)
     with (ROOT / "data" / "championship_matches.csv").open("w", encoding="utf-8", newline="") as file:
         writer = csv.DictWriter(file, fieldnames=list(recent[0]))
         writer.writeheader()
-        writer.writerows(recent[:48])
-    (ROOT / "data" / "championship_release.json").write_text(json.dumps({"season": season["name"], "built_at": built_at, "release": release["tag_name"], "source": "11footy", "license": "CC BY-NC 4.0"}, indent=2), encoding="utf-8")
-    return {"season": season["name"], "players": len(players), "matches": len(recent), "built_at": built_at}
+        writer.writerows(recent)
+    (ROOT / "data" / "championship_release.json").write_text(json.dumps(metadata, indent=2), encoding="utf-8")
+    return {"season": metadata["season"], "players": len(players), "matches": len(recent), "built_at": metadata["built_at"]}
 
 
 if __name__ == "__main__":
