@@ -113,3 +113,18 @@ def test_current_championship_data_has_provenance_and_age_filter():
     assert all(result["results"][i]["contributions_per90"] >= result["results"][i + 1]["contributions_per90"] for i in range(len(result["results"]) - 1))
     pulse = client.get("/api/league-pulse").json()
     assert pulse["matches"] and pulse["built_at"] == result["built_at"]
+
+
+def test_shared_workspace_comments_use_private_link(tmp_path, monkeypatch):
+    monkeypatch.setattr(service, "DB", tmp_path / "shared.db")
+    client = TestClient(service.app)
+    workspace_id = client.post("/api/workspaces", json={"title": "Scouting room", "kind": "generated", "state": {"objective": "Find a midfielder"}}).json()["id"]
+    token = client.post(f"/api/workspaces/{workspace_id}/share").json()["token"]
+    assert token == client.post(f"/api/workspaces/{workspace_id}/share").json()["token"]
+    assert client.get("/api/shared/unknown").status_code == 404
+    assert client.post(f"/api/shared/{token}/comments", json={"author": "Alex", "body": "Watch the passing range"}).status_code == 201
+    shared = client.get(f"/api/shared/{token}").json()
+    assert shared["workspace"]["title"] == "Scouting room"
+    assert shared["comments"][0]["body"] == "Watch the passing range"
+    assert client.delete(f"/api/workspaces/{workspace_id}").status_code == 204
+    assert client.get(f"/api/shared/{token}").status_code == 404
