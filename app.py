@@ -5,6 +5,7 @@ import html
 import json
 import math
 import os
+import secrets
 import sqlite3
 import urllib.error
 import urllib.request
@@ -164,6 +165,18 @@ def database():
         rows TEXT NOT NULL,
         imported_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
     )""")
+    connection.execute("""CREATE TABLE IF NOT EXISTS shares (
+        token TEXT PRIMARY KEY,
+        workspace_id INTEGER NOT NULL UNIQUE,
+        created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+    )""")
+    connection.execute("""CREATE TABLE IF NOT EXISTS share_comments (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        token TEXT NOT NULL,
+        author TEXT NOT NULL,
+        body TEXT NOT NULL,
+        created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+    )""")
     connection.commit()
     return connection
 
@@ -214,6 +227,11 @@ class Workspace(BaseModel):
     title: str = Field(min_length=1, max_length=100)
     kind: str = Field(default="discovery", max_length=40)
     state: dict = Field(default_factory=dict)
+
+
+class ShareComment(BaseModel):
+    author: str = Field(min_length=1, max_length=40)
+    body: str = Field(min_length=1, max_length=800)
 
 
 class GenerationRequest(BaseModel):
@@ -653,10 +671,47 @@ def update_workspace(identifier: int, workspace: Workspace):
 @app.delete("/api/workspaces/{identifier}", status_code=204)
 def delete_workspace(identifier: int):
     with database() as db:
+        token = db.execute("SELECT token FROM shares WHERE workspace_id=?", (identifier,)).fetchone()
+        if token:
+            db.execute("DELETE FROM share_comments WHERE token=?", (token["token"],))
+            db.execute("DELETE FROM shares WHERE token=?", (token["token"],))
         cursor = db.execute("DELETE FROM workspaces WHERE id=?", (identifier,))
         db.commit()
         if not cursor.rowcount:
             raise HTTPException(404, "Workspace not found")
+
+
+@app.post("/api/workspaces/{identifier}/share")
+def share_workspace(identifier: int):
+    with database() as db:
+        if not db.execute("SELECT 1 FROM workspaces WHERE id=?", (identifier,)).fetchone():
+            raise HTTPException(404, "Workspace not found")
+        row = db.execute("SELECT token FROM shares WHERE workspace_id=?", (identifier,)).fetchone()
+        token = row["token"] if row else secrets.token_urlsafe(24)
+        if not row:
+            db.execute("INSERT INTO shares(token,workspace_id) VALUES(?,?)", (token, identifier))
+            db.commit()
+    return {"token": token, "path": f"/?share={token}"}
+
+
+@app.get("/api/shared/{token}")
+def shared_workspace(token: str):
+    with database() as db:
+        workspace = db.execute("SELECT w.* FROM shares s JOIN workspaces w ON w.id=s.workspace_id WHERE s.token=?", (token,)).fetchone()
+        if not workspace:
+            raise HTTPException(404, "Shared workspace not found")
+        comments = db.execute("SELECT id,author,body,created_at FROM share_comments WHERE token=? ORDER BY id", (token,)).fetchall()
+    return {"workspace": {**dict(workspace), "state": json.loads(workspace["state"])}, "comments": [dict(row) for row in comments]}
+
+
+@app.post("/api/shared/{token}/comments", status_code=201)
+def add_share_comment(token: str, comment: ShareComment):
+    with database() as db:
+        if not db.execute("SELECT 1 FROM shares WHERE token=?", (token,)).fetchone():
+            raise HTTPException(404, "Shared workspace not found")
+        cursor = db.execute("INSERT INTO share_comments(token,author,body) VALUES(?,?,?)", (token, comment.author.strip(), comment.body.strip()))
+        db.commit()
+    return {"id": cursor.lastrowid}
 
 
 @app.get("/")
