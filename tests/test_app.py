@@ -189,3 +189,26 @@ def test_weekly_brief_can_check_latest_and_build_artifact(tmp_path, monkeypatch)
     assert (tmp_path / "brief" / "weekly-brief.html").exists()
     assert (tmp_path / "brief" / "weekly-brief.json").exists()
     service.SOURCE_CACHE.update({"data": None, "expires": 0.0})
+
+
+def test_question_brief_grounds_named_players_and_clubs():
+    assert service.mentioned_players("Salah or Palmer: who should we build around?") == ["Mohamed Salah", "Cole Palmer"]
+    assert service.mentioned_players("Best young centre-back under 21") == []
+    brief = service.question_brief("Where is Man United's 4-3-3 weakest?")
+    assert "Manchester United most-used 4-3-3 XI" in brief and "club=Manchester United" in brief
+
+
+def test_club_eleven_and_age_filtered_rankings():
+    client = TestClient(service.app)
+    eleven = client.get("/api/clubs/Arsenal/eleven?formation=4-3-3").json()
+    assert eleven["club"] == "Arsenal" and eleven["squad"] and eleven["positions"]
+    assert all(row["position"] in ("GKP", "DEF", "MID", "FWD") for row in eleven["positions"])
+    assert client.get("/api/clubs/Nowhere FC/eleven").status_code == 404
+    young = client.post("/api/rankings", json={"position": "DEF", "min_minutes": 900, "limit": 5, "max_age": 21}).json()["results"]
+    assert young and all(row["age"] is not None and row["age"] <= 21 for row in young)
+
+
+def test_generate_stream_without_model_key(monkeypatch):
+    monkeypatch.setenv("THESYS_API_KEY", "")
+    response = TestClient(service.app).post("/api/generate/stream", json={"objective": "Build a 4-3-3 squad"})
+    assert response.status_code == 200 and response.headers["x-dugout-mode"] == "local" and "Tactics(" in response.text

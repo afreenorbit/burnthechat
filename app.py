@@ -5,6 +5,7 @@ import html
 import json
 import math
 import os
+import re
 import secrets
 import sqlite3
 import time
@@ -18,7 +19,7 @@ from statistics import median
 
 import numpy as np
 from fastapi import FastAPI, HTTPException, Query
-from fastapi.responses import FileResponse, HTMLResponse
+from fastapi.responses import FileResponse, HTMLResponse, StreamingResponse
 from pydantic import BaseModel, Field
 from dotenv import load_dotenv
 
@@ -31,7 +32,7 @@ DATA = ROOT / "data"
 DB = ROOT / "halfspace.db"
 MODELS = ("standard", "siamese", "triplet")
 
-app = FastAPI(title="Halfspace")
+app = FastAPI(title="Dugout")
 SOURCE_CACHE: dict[str, object] = {"expires": 0.0, "data": None}
 
 
@@ -329,6 +330,7 @@ class RankingRequest(BaseModel):
     max_minutes: int = Field(default=0, ge=0)
     weights: dict[str, float] = Field(default_factory=dict)
     limit: int = Field(default=20, ge=1, le=100)
+    max_age: int = Field(default=0, ge=0)
 
 
 class SquadSlot(BaseModel):
@@ -462,7 +464,7 @@ def monitoring_report(season: str = ""):
     rows = "".join(lines) or "<tr><td colspan='2'>No watchlisted players appear in this snapshot.</td></tr>"
     alerts = "".join(f"<li><strong>{safe(item['name'])}</strong> · {safe(item['message'])}</li>" for item in result["alerts"])
     alerts_html = f"<section><h2>Signals worth reviewing</h2><ul>{alerts}</ul></section>" if alerts else ""
-    return f"""<!doctype html><html lang='en'><head><meta charset='utf-8'><title>Halfspace watchlist brief</title><style>body{{font-family:Arial,sans-serif;background:#f2f1e9;color:#171d1b}}main{{max-width:780px;background:white;border:3px solid #171d1b;box-shadow:8px 8px #171d1b;margin:40px auto;padding:36px}}h1{{font-size:42px;text-transform:uppercase}}.tag{{font-size:11px;letter-spacing:2px;font-weight:900;color:#47704c}}table{{width:100%;border-collapse:collapse}}th,td{{text-align:left;padding:14px;border-bottom:1px solid #ccd7c8}}button{{background:#c6fc63;border:2px solid #171d1b;padding:10px;font-weight:900}}li{{margin:8px 0}}@media print{{body{{background:white}}main{{border:0;box-shadow:none;margin:0}}button{{display:none}}}}</style></head><body><main><div class='tag'>HALFSPACE · WATCHLIST INTELLIGENCE</div><h1>Player update brief</h1><p>{safe(result.get('season','No season'))} · Latest: {safe(result.get('latest','No snapshot'))} · Prior: {safe(result.get('previous') or 'None')}</p><p>{safe(result['message'])}</p>{alerts_html}<table><thead><tr><th>Player</th><th>Change</th></tr></thead><tbody>{rows}</tbody></table><p><button onclick='window.print()'>Print / save PDF</button></p></main></body></html>"""
+    return f"""<!doctype html><html lang='en'><head><meta charset='utf-8'><title>Dugout watchlist brief</title><style>body{{font-family:Arial,sans-serif;background:#f2f1e9;color:#171d1b}}main{{max-width:780px;background:white;border:3px solid #171d1b;box-shadow:8px 8px #171d1b;margin:40px auto;padding:36px}}h1{{font-size:42px;text-transform:uppercase}}.tag{{font-size:11px;letter-spacing:2px;font-weight:900;color:#47704c}}table{{width:100%;border-collapse:collapse}}th,td{{text-align:left;padding:14px;border-bottom:1px solid #ccd7c8}}button{{background:#c6fc63;border:2px solid #171d1b;padding:10px;font-weight:900}}li{{margin:8px 0}}@media print{{body{{background:white}}main{{border:0;box-shadow:none;margin:0}}button{{display:none}}}}</style></head><body><main><div class='tag'>HALFSPACE · WATCHLIST INTELLIGENCE</div><h1>Player update brief</h1><p>{safe(result.get('season','No season'))} · Latest: {safe(result.get('latest','No snapshot'))} · Prior: {safe(result.get('previous') or 'None')}</p><p>{safe(result['message'])}</p>{alerts_html}<table><thead><tr><th>Player</th><th>Change</th></tr></thead><tbody>{rows}</tbody></table><p><button onclick='window.print()'>Print / save PDF</button></p></main></body></html>"""
 
 
 @app.get("/weekly-brief", response_class=HTMLResponse)
@@ -472,7 +474,7 @@ def weekly_brief_report(season: str = "", fresh: bool = False):
     matches = "".join(f"<tr><td>{safe(row['date'])}</td><td>{safe(row['home'])} {safe(row['home_goals'])}–{safe(row['away_goals'])} {safe(row['away'])}</td></tr>" for row in result["matches"])
     talents = "".join(f"<tr><td>{safe(row['name'])}</td><td>{safe(row['club'])}</td><td>{row['contributions_per90']} G+A / 90</td></tr>" for row in result["talents"])
     alerts = "".join(f"<li>{safe(row['name'])}: {safe(row['message'])}</li>" for row in result["alerts"])
-    return f"""<!doctype html><html lang='en'><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>Halfspace weekly brief</title><style>body{{font-family:Arial,sans-serif;background:#f2f1e9;color:#171d1b;margin:0}}main{{max-width:840px;margin:35px auto;background:#fff;border:3px solid #171d1b;box-shadow:8px 8px #171d1b;padding:35px}}h1{{font-size:44px;text-transform:uppercase;line-height:1}}h2{{font-size:20px;text-transform:uppercase;margin-top:30px}}.tag{{font-size:11px;font-weight:900;letter-spacing:2px;color:#47704c}}table{{width:100%;border-collapse:collapse}}th,td{{text-align:left;padding:10px;border-bottom:1px solid #d6dfd3;font-size:13px}}th{{font-size:10px;text-transform:uppercase}}.note{{font-size:11px;line-height:1.5;color:#607066}}button{{background:#c6fc63;border:2px solid #171d1b;padding:10px 16px;font-weight:900}}@media print{{body{{background:white}}main{{margin:0;border:0;box-shadow:none;padding:8px}}button{{display:none}}}}</style></head><body><main><div class='tag'>HALFSPACE · INTELLIGENCE BRIEF</div><h1>Week in focus</h1><p>{safe(result['start'])} to {safe(result['end'])} · {safe(result['season'])} Championship · Source: 11footy</p><h2>Results in this source week</h2><table><thead><tr><th>Date</th><th>Match</th></tr></thead><tbody>{matches or '<tr><td colspan="2">No matches in this source week.</td></tr>'}</tbody></table><h2>U23 season leaders</h2><table><thead><tr><th>Player</th><th>Club</th><th>Season rate</th></tr></thead><tbody>{talents}</tbody></table><h2>Watchlist signals</h2>{'<ul>'+alerts+'</ul>' if alerts else '<p>No watchlist signals in the selected snapshot pair.</p>'}<p class='note'>{safe(result['method'])} Source release: {safe(result['built_at'])}. 11footy data is CC BY-NC 4.0.</p><button onclick='window.print()'>Print / save PDF</button></main></body></html>"""
+    return f"""<!doctype html><html lang='en'><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>Dugout weekly brief</title><style>body{{font-family:Arial,sans-serif;background:#f2f1e9;color:#171d1b;margin:0}}main{{max-width:840px;margin:35px auto;background:#fff;border:3px solid #171d1b;box-shadow:8px 8px #171d1b;padding:35px}}h1{{font-size:44px;text-transform:uppercase;line-height:1}}h2{{font-size:20px;text-transform:uppercase;margin-top:30px}}.tag{{font-size:11px;font-weight:900;letter-spacing:2px;color:#47704c}}table{{width:100%;border-collapse:collapse}}th,td{{text-align:left;padding:10px;border-bottom:1px solid #d6dfd3;font-size:13px}}th{{font-size:10px;text-transform:uppercase}}.note{{font-size:11px;line-height:1.5;color:#607066}}button{{background:#c6fc63;border:2px solid #171d1b;padding:10px 16px;font-weight:900}}@media print{{body{{background:white}}main{{margin:0;border:0;box-shadow:none;padding:8px}}button{{display:none}}}}</style></head><body><main><div class='tag'>HALFSPACE · INTELLIGENCE BRIEF</div><h1>Week in focus</h1><p>{safe(result['start'])} to {safe(result['end'])} · {safe(result['season'])} Championship · Source: 11footy</p><h2>Results in this source week</h2><table><thead><tr><th>Date</th><th>Match</th></tr></thead><tbody>{matches or '<tr><td colspan="2">No matches in this source week.</td></tr>'}</tbody></table><h2>U23 season leaders</h2><table><thead><tr><th>Player</th><th>Club</th><th>Season rate</th></tr></thead><tbody>{talents}</tbody></table><h2>Watchlist signals</h2>{'<ul>'+alerts+'</ul>' if alerts else '<p>No watchlist signals in the selected snapshot pair.</p>'}<p class='note'>{safe(result['method'])} Source release: {safe(result['built_at'])}. 11footy data is CC BY-NC 4.0.</p><button onclick='window.print()'>Print / save PDF</button></main></body></html>"""
 
 
 @app.get("/api/development")
@@ -600,9 +602,9 @@ def scouting_report(name: str):
     evidence_html = "".join(f"<div class='stat'><span>{safe(key)}</span><strong>{value}/90</strong></div>" for key, value in evidence)
     neighbours_html = "".join(f"<tr><td>{safe(candidate['name'])}</td><td>{safe(candidate['club'])}</td><td>{candidate['model_agreement']}/3</td><td>{candidate['mean_rank']}</td></tr>" for candidate in neighbours)
     note_html = f"<section><h2>Scout's notes</h2><p class='note'>{safe(note)}</p></section>" if note else ""
-    return f"""<!doctype html><html lang='en'><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>{safe(name)} | Halfspace scouting report</title><style>
+    return f"""<!doctype html><html lang='en'><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>{safe(name)} | Dugout scouting report</title><style>
     *{{box-sizing:border-box}}body{{font-family:Arial,sans-serif;background:#f2f1e9;color:#171d1b;margin:0}}main{{max-width:860px;margin:40px auto;background:#fff;border:3px solid #171d1b;box-shadow:9px 9px #171d1b;padding:42px}}header{{border-bottom:3px solid #171d1b;padding-bottom:23px}}.brand{{font-weight:900;letter-spacing:-1px}}.tag{{font-size:10px;font-weight:900;letter-spacing:2px;color:#47704c;text-transform:uppercase}}h1{{font-size:52px;text-transform:uppercase;letter-spacing:-2px;margin:12px 0 4px}}h2{{font-size:19px;text-transform:uppercase;margin-top:32px}}.meta{{color:#607067}}.stats{{display:grid;grid-template-columns:repeat(2,1fr);gap:10px}}.stat{{border:2px solid #171d1b;background:#dcf6bd;padding:18px}}.stat span{{display:block;font-size:12px}}.stat strong{{font-size:27px}}table{{width:100%;border-collapse:collapse}}th,td{{padding:12px;border-bottom:1px solid #b9c7bd;text-align:left;font-size:13px}}th{{text-transform:uppercase;font-size:10px}}.note{{white-space:pre-wrap;line-height:1.6}}.foot{{border-top:2px solid #171d1b;padding-top:16px;font-size:11px;color:#5d6b61;margin-top:36px}}button{{background:#c6fc63;border:2px solid #171d1b;box-shadow:3px 3px #171d1b;padding:10px 16px;font-weight:900;cursor:pointer}}@media print{{body{{background:#fff}}main{{margin:0;border:0;box-shadow:none;padding:10px}}button{{display:none}}}}
-    </style></head><body><main><header><div class='brand'>HALFSPACE.</div><p class='tag'>Scouting report · 2024/25 Premier League</p><h1>{safe(name)}</h1><div class='meta'>{safe(detail['club'])} · {safe(detail['position'])} · {int(minutes):,} minutes</div></header><section><h2>Performance signals</h2><div class='stats'>{evidence_html}</div></section><section><h2>Statistically similar players</h2><table><thead><tr><th>Player</th><th>Club</th><th>Top-20 models</th><th>Mean rank</th></tr></thead><tbody>{neighbours_html}</tbody></table></section>{note_html}<div class='foot'>Similarity is model-based and constrained to this dataset. Per-90 statistics reflect recorded performance. This report does not estimate transfer value or future performance.</div><p><button onclick='window.print()'>Print / save PDF</button></p></main></body></html>"""
+    </style></head><body><main><header><div class='brand'>DUGOUT.</div><p class='tag'>Scouting report · 2024/25 Premier League</p><h1>{safe(name)}</h1><div class='meta'>{safe(detail['club'])} · {safe(detail['position'])} · {int(minutes):,} minutes</div></header><section><h2>Performance signals</h2><div class='stats'>{evidence_html}</div></section><section><h2>Statistically similar players</h2><table><thead><tr><th>Player</th><th>Club</th><th>Top-20 models</th><th>Mean rank</th></tr></thead><tbody>{neighbours_html}</tbody></table></section>{note_html}<div class='foot'>Similarity is model-based and constrained to this dataset. Per-90 statistics reflect recorded performance. This report does not estimate transfer value or future performance.</div><p><button onclick='window.print()'>Print / save PDF</button></p></main></body></html>"""
 
 
 @app.get("/api/ranking/options")
@@ -614,7 +616,14 @@ def ranking_options():
 def rankings(request: RankingRequest):
     metadata, stats, _, _ = catalogue()
     try:
-        return rank_players(metadata, stats, request.position, request.min_minutes, request.max_minutes, request.weights, request.limit, number)
+        ages = player_ages()
+        limit = len(metadata) if request.max_age else request.limit
+        ranked = rank_players(metadata, stats, request.position, request.min_minutes, request.max_minutes, request.weights, limit, number)
+        rows = [dict(row, age=ages.get(row["name"])) for row in ranked["results"]]
+        if request.max_age:
+            rows = [row for row in rows if row["age"] is not None and row["age"] <= request.max_age]
+        ranked["results"] = rows[:request.limit]
+        return ranked
     except ValueError as error:
         raise HTTPException(422, str(error)) from error
 
@@ -634,7 +643,7 @@ def squad_assessment(request: SquadAssessmentRequest):
     for slot in request.slots:
         peers = ranked[slot.position]
         profile = next((row for row in peers if row["name"] == slot.player), None)
-        alternatives = [row for row in peers if row["name"] not in assigned][:3]
+        alternatives = [row for row in peers if row["name"] not in assigned and row["minutes"] >= 900][:3]
         output.append({"slot": slot.slot, "position": slot.position, "player": slot.player,
                        "score": profile["score"] if profile else None,
                        "minutes": profile["minutes"] if profile else int(number(stats.get(slot.player, {}).get("Minutes")) or 0),
@@ -692,34 +701,189 @@ def local_program(objective: str) -> str:
     return panel + "\n" + f'root = Workspace({quoted(title)}, {quoted(subtitle)}, [panel])'
 
 
-@app.post("/api/generate")
-def generate(request: GenerationRequest):
+POSITION_WORDS = {
+    "GKP": ("goalkeeper", "keeper", "shot-stopper"),
+    "DEF": ("defender", "centre-back", "center-back", "centre back", "center back", "fullback", "full-back", "back four", "defence", "defense"),
+    "MID": ("midfield", "midfielder", "winger", "playmaker", "number 10", "no. 10"),
+    "FWD": ("striker", "forward", "centre-forward", "center-forward", "number 9", "no. 9", "goalscorer"),
+}
+
+
+def mentioned_players(text: str, limit: int = 3) -> list[str]:
+    """Find catalogue players named in a question, by full name first, then by unique surname."""
+    _, stats, names, _ = catalogue()
+    lower = f" {text.casefold()} "
+    found = [name for name in names if name.casefold() in lower]
+    by_surname: dict[str, list[str]] = {}
+    for name in names:
+        surname = name.split()[-1].casefold()
+        if len(surname) >= 4:
+            by_surname.setdefault(surname, []).append(name)
+    common = {"young", "white", "walker", "king", "james", "rice", "mount", "gray", "little", "hill", "cash", "stones", "ward", "wood", "dowell", "best", "high", "long"}
+    words = {re.sub(r"'s$", "", word) for word in re.findall(r"[^\W\d_][\w'-]*", text)}
+    words = {word.casefold() for word in words if word[:1].isupper() or word.casefold() not in common}
+    for word in words:
+        if word in by_surname and not any(name in found for name in by_surname[word]):
+            found.append(max(by_surname[word], key=lambda name: number(stats.get(name, {}).get("Minutes")) or 0))
+    found.sort(key=lambda name: lower.find(name.casefold()) if name.casefold() in lower else lower.find(name.split()[-1].casefold()))
+    return found[:limit]
+
+
+def formation_roles(formation: str) -> list[str]:
+    """Slot roles in the same order the tactical board draws them: forwards first, goalkeeper last."""
+    rows = [*reversed([int(part) for part in formation.split("-")]), 1]
+    return [("GKP" if row == len(rows) - 1 else "DEF" if row == len(rows) - 2 else "FWD" if row == 0 else "MID") for row, count in enumerate(rows) for _ in range(count)]
+
+
+def mentioned_club(text: str) -> str:
+    metadata, _, _, _ = catalogue()
+    clubs = sorted({row["Club"] for row in metadata})
+    lower = text.casefold()
+    aliases = {"man city": "Manchester City", "man united": "Manchester United", "man utd": "Manchester United", "spurs": "Tottenham Hotspur", "wolves": "Wolverhampton Wanderers", "villa": "Aston Villa", "forest": "Nottingham Forest", "palace": "Crystal Palace", "brighton": "Brighton & Hove Albion", "newcastle": "Newcastle United", "west ham": "West Ham United", "leicester": "Leicester City", "ipswich": "Ipswich Town"}
+    for alias, club in aliases.items():
+        if alias in lower:
+            return club
+    return next((club for club in clubs if club.casefold() in lower or club.split()[0].casefold() in lower.split()), "")
+
+
+@app.get("/api/clubs/{club}/eleven")
+def club_eleven(club: str, formation: str = "4-3-3"):
+    """The club's most-used players for each slot, scored against same-role league peers."""
+    if formation not in ("4-3-3", "4-2-3-1", "3-5-2", "4-4-2"):
+        raise HTTPException(422, "Unsupported formation")
+    metadata, stats, names, _ = catalogue()
+    squad = [row for row in metadata if row["Club"] == club]
+    if not squad:
+        raise HTTPException(404, "Club not found")
+    by_role: dict[str, list[str]] = {}
+    for row in sorted(squad, key=lambda row: -(number(stats.get(row["Player Name"], {}).get("Minutes")) or 0)):
+        by_role.setdefault(row["Position"], []).append(row["Player Name"])
+    roles = formation_roles(formation)
+    used: dict[str, int] = {}
+    slots = []
+    for index, role in enumerate(roles):
+        pool = by_role.get(role, [])
+        pick = pool[used.get(role, 0)] if used.get(role, 0) < len(pool) else ""
+        used[role] = used.get(role, 0) + 1
+        if pick:
+            slots.append(SquadSlot(slot=index, position=role, player=pick))
+    assessment = squad_assessment(SquadAssessmentRequest(slots=slots)) if slots else {"positions": [], "method": ""}
+    return {"club": club, "formation": formation, "squad": {str(slot.slot): slot.player for slot in slots}, **assessment}
+
+
+def mentioned_position(text: str) -> str:
+    lower = text.casefold()
+    return next((position for position, words in POSITION_WORDS.items() if any(word in lower for word in words)), "")
+
+
+def mentioned_age(text: str) -> int:
+    lower = text.casefold()
+    for marker in ("under ", "u", "younger than "):
+        for age in range(18, 31):
+            if f"{marker}{age}" in lower:
+                return age
+    return 23 if any(word in lower for word in ("young", "youth", "prospect", "wonderkid")) else 0
+
+
+def question_brief(objective: str) -> str:
+    """Real numbers the model may cite. Components fetch the same data, so screens stay grounded."""
+    metadata, stats, names, _ = catalogue()
+    ages = player_ages()
+    lines = ["DATA (2024/25 Premier League snapshot; cite only these facts):"]
+    players = mentioned_players(objective)
+    for name in players:
+        detail = player(name)
+        info = f"- {name}: {detail['club']}, position {detail['position']}, age {detail['age'] or 'unknown'}, {int(detail['stats'].get('Minutes', 0))} minutes, {int(detail['stats'].get('Goals', 0))} goals, {int(detail['stats'].get('Assists', 0))} assists."
+        pct = "; ".join(f"{metric} {value['per90']}/90 ({value['percentile']}th pct)" for metric, value in detail["percentiles"].items() if metric != "Saves" or detail["position"] == "GKP")
+        lines.append(info + " Within-position per-90: " + pct + ".")
+        alike = similar(name, "", 600, 0, 5)["results"]
+        lines.append(f"  Most similar to {name} (3-model consensus): " + "; ".join(f"{row['name']} ({row['club']}, {row['position']}, age {row['age'] or '?'}, {row['model_agreement']}/3 models)" for row in alike) + ".")
+    club = mentioned_club(objective)
+    if club:
+        formation = next((f for f in ("4-3-3", "4-2-3-1", "3-5-2", "4-4-2") if f in objective), "4-3-3")
+        eleven = club_eleven(club, formation)
+        lines.append(f"- {club} most-used {formation} XI, weakest first (score = weighted per-90 percentile vs same-role peers, 0-100): " + "; ".join(f"{row['position']} {row['player']} {row['score'] if row['score'] is not None else 'low sample'}" + (f" (alternatives: {', '.join(alt['name'] + ' ' + str(alt['score']) for alt in row['alternatives'][:2])})" if row['alternatives'] else "") for row in eleven["positions"]) + ".")
+    position = mentioned_position(objective)
+    max_age = mentioned_age(objective)
+    if position or not (players or club):
+        role = position or "MID"
+        ranked = rankings(RankingRequest(position=role, min_minutes=900, limit=6, max_age=max_age))["results"]
+        label = f"Top {role} by default weighted per-90 percentile score" + (f", age {max_age} or under" if max_age else "")
+        lines.append(f"- {label}: " + "; ".join(f"{row['name']} ({row['club']}, age {row['age'] or '?'}, score {row['score']}, best: {row['evidence'][0]['metric']} {row['evidence'][0]['per90']}/90)" for row in ranked if row["evidence"]) + ".")
+    if club:
+        lines.append("Caveat: squad scores use per-90 volume stats, so players in dominant or low-block teams can be under- or over-rated. Present weak spots as where to scout next, not as final verdicts.")
+    lines.append(f"Detected: players={players or 'none'}, club={club or 'none'}, position={position or 'none'}, max_age={max_age or 'none'}. Positions in this dataset are GKP, DEF, MID, FWD; wingers such as Saka are listed as MID.")
+    return "\n".join(lines)
+
+
+def model_request(request: GenerationRequest, stream: bool) -> urllib.request.Request:
     key = os.getenv("THESYS_API_KEY")
-    if not key:
-        return {"program": local_program(request.objective), "mode": "local"}
-    if not request.prompt:
-        raise HTTPException(400, "OpenUI component prompt is required")
     body = json.dumps({
         "model": os.getenv("THESYS_MODEL", "google/gemini-3.5-flash-free"),
+        "stream": stream,
         "messages": [
-            {"role": "system", "content": request.prompt + "\nBuild a useful football screen. Never invent player statistics. Use the supplied interactive components. Return OpenUI Lang only."},
+            {"role": "system", "content": request.prompt + "\n\n" + question_brief(request.objective) + "\n\nReturn OpenUI Lang only, no code fences or prose."},
             {"role": "user", "content": request.objective},
         ],
     }).encode()
-    upstream = urllib.request.Request("https://api.thesys.dev/v1/chat/completions", data=body, headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json"})
+    return urllib.request.Request("https://api.thesys.dev/v1/chat/completions", data=body, headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json"})
+
+
+def strip_fences(program: str) -> str:
+    program = program.strip()
+    if program.startswith("```"):
+        program = "\n".join(line for line in program.splitlines() if not line.startswith("```")).strip()
+    return program
+
+
+@app.post("/api/generate")
+def generate(request: GenerationRequest):
+    if not os.getenv("THESYS_API_KEY"):
+        return {"program": local_program(request.objective), "mode": "local"}
+    if not request.prompt:
+        raise HTTPException(400, "OpenUI component prompt is required")
     try:
-        with urllib.request.urlopen(upstream, timeout=35) as response:
+        with urllib.request.urlopen(model_request(request, False), timeout=45) as response:
             result = json.load(response)
-        program = result["choices"][0]["message"]["content"].strip()
-        if program.startswith("```"):
-            program = "\n".join(program.splitlines()[1:-1]).strip()
-        return {"program": program, "mode": "gateway"}
+        return {"program": strip_fences(result["choices"][0]["message"]["content"]), "mode": "gateway"}
     except urllib.error.HTTPError as error:
-        if error.code in (429, 502, 503, 504):
-            return {"program": local_program(request.objective), "mode": "local"}
-        raise HTTPException(502, f"Workspace generation failed: HTTP {error.code}") from error
-    except (urllib.error.URLError, KeyError, IndexError, ValueError) as error:
-        raise HTTPException(502, f"Workspace generation failed: {error}") from error
+        raise HTTPException(503 if error.code in (429, 502, 503, 504) else 502, f"The model is unavailable right now (HTTP {error.code}). Try again.") from error
+    except (urllib.error.URLError, KeyError, IndexError, ValueError, TimeoutError) as error:
+        raise HTTPException(502, f"The model did not answer: {error}") from error
+
+
+@app.post("/api/generate/stream")
+def generate_stream(request: GenerationRequest):
+    """Stream OpenUI Lang text as the model writes it, so the screen assembles live."""
+    if not os.getenv("THESYS_API_KEY"):
+        program = local_program(request.objective)
+        return StreamingResponse(iter([program]), media_type="text/plain; charset=utf-8", headers={"X-Dugout-Mode": "local"})
+    if not request.prompt:
+        raise HTTPException(400, "OpenUI component prompt is required")
+    try:
+        upstream = urllib.request.urlopen(model_request(request, True), timeout=45)
+    except urllib.error.HTTPError as error:
+        raise HTTPException(503 if error.code in (429, 502, 503, 504) else 502, f"The model is unavailable right now (HTTP {error.code}). Try again.") from error
+    except (urllib.error.URLError, TimeoutError) as error:
+        raise HTTPException(502, f"The model did not answer: {error}") from error
+
+    def chunks():
+        with upstream:
+            for raw in upstream:
+                line = raw.decode("utf-8", "replace").strip()
+                if not line.startswith("data:"):
+                    continue
+                data = line[5:].strip()
+                if data == "[DONE]":
+                    break
+                try:
+                    delta = json.loads(data)["choices"][0].get("delta", {}).get("content") or ""
+                except (ValueError, KeyError, IndexError):
+                    continue
+                if delta:
+                    yield delta
+
+    return StreamingResponse(chunks(), media_type="text/plain; charset=utf-8", headers={"X-Dugout-Mode": "gateway", "Cache-Control": "no-cache"})
 
 
 @app.get("/api/health")
@@ -849,7 +1013,7 @@ def add_share_comment(token: str, comment: ShareComment):
 
 @app.get("/")
 def home():
-    return FileResponse(ROOT / "web" / "index.html")
+    return FileResponse(ROOT / "web" / "index.html", headers={"Cache-Control": "no-cache"})
 
 
 @app.get("/{asset:path}")
@@ -857,4 +1021,4 @@ def assets(asset: str):
     path = (ROOT / "web" / asset).resolve()
     if not path.is_relative_to((ROOT / "web").resolve()) or not path.is_file():
         raise HTTPException(404)
-    return FileResponse(path)
+    return FileResponse(path, headers={"Cache-Control": "no-cache"})
