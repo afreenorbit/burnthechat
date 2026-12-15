@@ -1,6 +1,13 @@
-# Halfspace
+# Dugout
 
-An interactive football intelligence workspace for player discovery, comparison, and scouting research.
+A recruitment analyst for football clubs that answers with screens, not text. Ask "Saka is out for six weeks, who could cover?" and get a ranked lookalike shortlist you can star, compare and open. Ask "Salah or Palmer?" and get a head-to-head with a verdict. Ask "Where is Man United's 4-3-3 weakest?" and get the club's scored XI on a pitch with one-click replacements.
+
+## How it works
+
+1. The server reads the question, detects named players, clubs, positions and age limits, and builds a short data brief from the 2024/25 Premier League snapshot and three similarity models (`question_brief` in `app.py`).
+2. The model (via the Thesys gateway) streams OpenUI Lang that composes answer components: `Answer`, `Insight`, `Candidates`, `HeadToHead`, `Profile`, `Tactics`, `Ranking`, `Explainer` (`ui/src/main.tsx`). The screen assembles while it streams.
+   Each answer also gets a live board built from OpenUI's own component library, `@openuidev/react-ui` (`Card`, `Tabs`, `Table`, `BarChart`, `RadarChart`, `PieChart`, `Select`, …), themed to match Dugout. The board's `Query()` calls run against Dugout's API through the Renderer's `toolProvider` (`ui/src/openuiKit.tsx`: `rank_players`, `player_profile`, `compare_players`, `similar_players`, `club_squad`). `Select` filters bind to `$variables`, so changing one re-runs the query without calling the model again.
+3. Components fetch their own numbers from the API, so the model arranges real data instead of writing statistics. Every card has actions (shortlist, compare, profile, follow-up questions) that ask the next question with a click.
 
 ## Run locally
 
@@ -13,15 +20,13 @@ Open http://127.0.0.1:8000. The app uses a local 2024/25 Premier League player d
 
 ## Demo video
 
-[![Watch the 52-second Halfspace demo](demo/poster.png)](demo/halfspace-demo.mp4)
+[![Watch the earlier 52-second demo](demo/poster.png)](demo/halfspace-demo.mp4)
 
-The walkthrough shows the populated OpenUI workspace, live recruitment controls, player comparison, squad fit, a newly model-generated tactical screen, and a saved workspace reopened from the library.
+This video shows the earlier workspace interface and needs re-recording for the Ask flow. The extra research tools (player search, custom rankings, Championship U23, women's game, form updates, development tracking, tactics lessons) are under **More tools** in the sidebar.
 
-Click **Open interactive demo** on the Overview screen to jump directly into a populated OpenUI recruitment workspace with ranking, comparison, and tactical panels. It also adds an example watchlist, monitoring checkpoints, and player development journey. The example checkpoints and amateur match entries are illustrative; the published player datasets keep their own source and season labels. Each research screen also has an example or useful initial data.
+## OpenUI answers
 
-## OpenUI workspaces
-
-The **Create** screen uses an OpenUI component library to render task-specific discovery, comparison, tactics, and learning screens. It works locally with an intent-based composer. To enable model-generated OpenUI Lang, set `THESYS_API_KEY` on the server or in a local `.env` file. You can optionally set `THESYS_MODEL`; the default is `google/gemini-3.5-flash-free`.
+The **Ask** screen streams model-generated OpenUI Lang from `/api/generate/stream`. Set `THESYS_API_KEY` on the server or in a local `.env` file. Without a key it falls back to a rule-based screen and says so. You can optionally set `THESYS_MODEL`; the default is `google/gemini-3.5-flash-free`.
 
 To rebuild the browser bundle after changing the OpenUI components:
 
