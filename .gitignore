@@ -18,3 +18,7 @@ artifacts/
 # demo video build
 demo/video/node_modules/
 demo/video/out/
+
+# private planning notes
+firstthis.md
+iftime.md
