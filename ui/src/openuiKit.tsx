@@ -36,11 +36,45 @@ type PlayerDetail = { name: string; club: string; position: string; age?: number
 const player = (name: string) => api<PlayerDetail>('/players/' + encodeURIComponent(name));
 const metricsOf = (detail: PlayerDetail) => Object.entries(detail.percentiles).filter(([key]) => key !== 'Saves' || detail.position === 'GKP');
 
+const POSITIONS = ['GKP', 'DEF', 'MID', 'FWD'];
+/* Mutations change the real shortlist, so tell the rest of the app (sidebar count, star buttons, toasts). */
+function shortlistChanged(message: string) {
+  window.dispatchEvent(new Event('halfspace-watchlist-changed'));
+  window.dispatchEvent(new CustomEvent('halfspace-shortlist-local'));
+  window.dispatchEvent(new CustomEvent('halfspace-toast', { detail: message }));
+}
+
 export const toolProvider: Record<string, (args: Record<string, unknown>) => Promise<unknown>> = {
+  async shortlist() {
+    const rows = await api<Array<{ name: string; club: string; position: string; age?: number; minutes: number; goals: number; assists: number }>>('/watchlist');
+    return { rows: rows.map(r => ({ ...r, age: r.age ?? null })), count: rows.length, positions: POSITIONS, countByPosition: POSITIONS.map(p => rows.filter(r => r.position === p).length) };
+  },
+  async shortlist_add(args) {
+    const player = str(args.player).trim();
+    if (!player) throw new Error('Choose a player first');
+    await post('/watchlist', { player });
+    shortlistChanged(`★ ${player} added to your shortlist`);
+    return { player, status: 'added' };
+  },
+  async shortlist_remove(args) {
+    const player = str(args.player).trim();
+    if (!player) throw new Error('Choose a player first');
+    const response = await fetch('/api/watchlist/' + encodeURIComponent(player), { method: 'DELETE' });
+    if (!response.ok) throw new Error('Could not remove ' + player);
+    shortlistChanged(`${player} removed from your shortlist`);
+    return { player, status: 'removed' };
+  },
+  async club_needs(args) {
+    const formation = ['4-3-3', '4-2-3-1', '3-5-2', '4-4-2'].includes(str(args.formation)) ? str(args.formation) : '4-3-3';
+    const data = await api<{ positions: Array<{ position: string; player: string; score: number | null; alternatives: Array<{ name: string; score: number }> }> }>(`/clubs/${encodeURIComponent(str(args.club))}/eleven?formation=${formation}`);
+    const rows = data.positions.map(p => ({ position: p.position, player: p.player, score: p.score ?? 0, alternatives: p.alternatives.map(a => `${a.name} (${a.score})`).join(', ') }));
+    return { rows, needs: [...new Set(rows.slice(0, 4).map(r => r.position))], weakest: rows[0]?.player || '', average: Math.round(rows.reduce((s, r) => s + r.score, 0) / Math.max(rows.length, 1) * 10) / 10 };
+  },
   async rank_players(args) {
     const position = str(args.position, 'MID').toUpperCase();
     const metric = METRIC_KEYS[str(args.metric).toLowerCase()];
-    const body = { position, max_age: num(args.maxAge), limit: Math.min(num(args.limit, 8) || 8, 15), ...(metric ? { weights: { [metric]: 1 } } : {}) };
+    /* 900+ minutes keeps tiny samples (a backup keeper's 450 minutes) from topping the pool. */
+    const body = { position, min_minutes: 900, max_age: num(args.maxAge), limit: Math.min(num(args.limit, 8) || 8, 15), ...(metric ? { weights: { [metric]: 1 } } : {}) };
     const data = await post<{ results: Array<{ name: string; club: string; age?: number; minutes: number; score: number; evidence: Array<{ metric: string; per90: number }> }> }>('/rankings', body);
     return { rows: data.results.map(r => ({ name: r.name, club: r.club, age: r.age ?? null, minutes: r.minutes, score: r.score, strength: r.evidence[0]?.metric || '', per90: r.evidence[0]?.per90 ?? 0 })) };
   },
@@ -83,6 +117,14 @@ export const TOOLS: ToolSpec[] = [
   { name: 'similar_players', description: 'Statistically similar players from three similarity models. agreement = models (0-3) placing them in the top 20; similarity = 0-100.',
     inputSchema: object({ player: { type: 'string' }, maxAge: { type: 'number' }, limit: { type: 'number' } }, ['player']),
     outputSchema: object({ rows: { type: 'array', items: object({ name: { type: 'string' }, club: { type: 'string' }, age: { type: 'number' }, minutes: { type: 'number' }, agreement: { type: 'number' }, similarity: { type: 'number' } }) } }) },
+  { name: 'shortlist', description: 'The user\'s saved shortlist (also the window plan). count and countByPosition (aligned with positions) are ready for KPIs and a PieChart.',
+    inputSchema: object({}),
+    outputSchema: object({ rows: { type: 'array', items: object({ name: { type: 'string' }, club: { type: 'string' }, position: { type: 'string' }, age: { type: 'number' }, minutes: { type: 'number' }, goals: { type: 'number' }, assists: { type: 'number' } }) }, count: { type: 'number' }, positions: { type: 'array' }, countByPosition: { type: 'array' } }) },
+  { name: 'shortlist_add', description: 'MUTATION: add a player to the shortlist. Use with Mutation() and a $pick binding.', inputSchema: object({ player: { type: 'string' } }, ['player']), outputSchema: object({ player: { type: 'string' }, status: { type: 'string' } }), annotations: { readOnlyHint: false } },
+  { name: 'shortlist_remove', description: 'MUTATION: remove a player from the shortlist.', inputSchema: object({ player: { type: 'string' } }, ['player']), outputSchema: object({ player: { type: 'string' }, status: { type: 'string' } }), annotations: { readOnlyHint: false, destructiveHint: true } },
+  { name: 'club_needs', description: 'A club\'s most-used XI scored against same-role peers, weakest first: the transfer window priorities. needs = positions of the weakest slots.',
+    inputSchema: object({ club: { type: 'string' }, formation: { type: 'string', enum: ['4-3-3', '4-2-3-1', '3-5-2', '4-4-2'] } }, ['club']),
+    outputSchema: object({ rows: { type: 'array', items: object({ position: { type: 'string' }, player: { type: 'string' }, score: { type: 'number' }, alternatives: { type: 'string' } }) }, needs: { type: 'array' }, weakest: { type: 'string' }, average: { type: 'number' } }) },
   { name: 'club_squad', description: 'A club\'s players with 450+ minutes, most-used first, plus minutes by position.',
     inputSchema: object({ club: { type: 'string', description: 'Club name as in DATA, e.g. "Manchester United"' } }, ['club']),
     outputSchema: object({ rows: { type: 'array', items: object({ name: { type: 'string' }, position: { type: 'string' }, age: { type: 'number' }, minutes: { type: 'number' }, goals: { type: 'number' }, assists: { type: 'number' } }) }, positions: { type: 'array' }, minutesByPosition: { type: 'array' } }) },

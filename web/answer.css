@@ -403,3 +403,37 @@ body[data-view="library"] .library-item { border-color: var(--line) !important; 
 .dg-openui .openui-scrollable-table-wrapper td, .dg-openui .openui-scrollable-table-wrapper th { border-color: var(--line) !important; padding: 10px 14px !important; font-size: 13px !important; }
 .dg-openui .openui-scrollable-table-wrapper tr:hover td { background: #c6ff4a08; }
 .dg-openui .openui-scrollable-table-wrapper td:first-child { color: var(--text); font-weight: 700; }
+.dg-stage.with-source .hs-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+
+/* ---------- edit in place, self-repair, window planner ---------- */
+.dg-composer-wrap { display: flex; flex-direction: column; gap: 10px; }
+.dg-mode { display: flex; gap: 4px; padding: 4px; background: var(--bg-2); border: 1px solid var(--line-2); border-radius: 12px; flex: none; }
+.dg-mode button { border: 0; background: transparent; color: var(--muted); font: 700 12px/1 var(--body, Inter); padding: 9px 12px; border-radius: 9px; cursor: pointer; white-space: nowrap; }
+.dg-mode button.on { background: var(--lime); color: #071009; box-shadow: 0 0 18px #c6ff4a33; }
+.dg-mode button:not(.on):hover { color: var(--text); }
+.dg-composer-wrap.editing .hs-composer { border-color: #c6ff4a66; box-shadow: 0 0 0 3px #c6ff4a14; }
+.dg-edit-chips { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.dg-edit-chips span { font: 700 10px/1 var(--mono); letter-spacing: 1.4px; text-transform: uppercase; color: var(--lime); margin-right: 4px; }
+.dg-edit-chips button { background: var(--surface); border: 1px dashed #c6ff4a55; color: var(--text-2); border-radius: 99px; padding: 7px 13px; font-size: 12.5px; font-weight: 600; cursor: pointer; }
+.dg-edit-chips button:hover { border-style: solid; border-color: var(--lime); color: var(--lime); }
+.dg-openui.patching { position: relative; }
+.dg-openui.patching .dg-gen { transition: opacity .3s; }
+.dg-line.patched { background: #ffc94a10; box-shadow: inset 3px 0 0 var(--amber); }
+.dg-line.patched .dg-ln { color: var(--amber); }
+.dg-repair { display: flex; gap: 14px; align-items: flex-start; border: 1px solid #ffc94a55; background: linear-gradient(90deg, #ffc94a14, transparent); border-radius: var(--radius); padding: 16px 18px; margin-bottom: 18px; }
+.dg-repair b { color: var(--amber); }
+.dg-repair p { margin: 4px 0 0; color: var(--text-2); font-size: 13px; }
+.dg-repair ul { margin: 8px 0 0; padding-left: 16px; color: var(--muted); font-size: 12px; }
+.dg-repair code { color: var(--amber); font-family: var(--mono); }
+.dg-repaired { font: 700 12px/1 var(--body, Inter); color: var(--amber); border: 1px solid #ffc94a55; background: #ffc94a12; border-radius: 99px; padding: 8px 12px; white-space: nowrap; }
+.dg-feature { width: 100%; text-align: left; display: grid; grid-template-columns: auto 1fr; gap: 6px 16px; align-items: center; margin: 22px 0 4px; padding: 20px 24px; border-radius: var(--radius); cursor: pointer; color: var(--text);
+  border: 1px solid #c6ff4a55; background: radial-gradient(600px 160px at 0 0, #c6ff4a1c, transparent 70%), linear-gradient(180deg, var(--surface-2), var(--surface)); transition: transform .2s, box-shadow .2s, border-color .2s; }
+.dg-feature:hover { transform: translateY(-2px); border-color: var(--lime); box-shadow: 0 18px 40px #0008, 0 0 30px #c6ff4a14; }
+.dg-feature-tag { grid-row: span 2; font: 800 11px/1 var(--mono); letter-spacing: 1.5px; text-transform: uppercase; color: #071009; background: var(--lime); padding: 8px 10px; border-radius: 8px; }
+.dg-feature b { font: 800 26px/1.05 var(--display); text-transform: uppercase; letter-spacing: .3px; }
+.dg-feature small { color: var(--muted); font-size: 13px; }
+.dg-feature small em { font-style: normal; color: var(--sky); font-family: var(--mono); }
+.hs-trail span em { font-style: normal; color: var(--lime); margin-left: 6px; }
+@media (max-width: 760px) { .dg-mode button { padding: 8px 9px; font-size: 11px; } .dg-feature { grid-template-columns: 1fr; } .dg-feature-tag { grid-row: auto; justify-self: start; } }
+.dg-openui .openui-scrollable-table-wrapper tr, .dg-openui .openui-scrollable-table-wrapper tr:hover, .dg-openui .openui-scrollable-table-wrapper tr[data-state] { background: transparent !important; }
+.dg-openui .openui-scrollable-table-wrapper tr:hover td { background: #c6ff4a0d !important; color: var(--text) !important; }

@@ -14,6 +14,7 @@ import urllib.request
 import zipfile
 from datetime import date, timedelta
 from functools import lru_cache
+from typing import Literal
 from pathlib import Path
 from statistics import median
 
@@ -322,6 +323,10 @@ class ShareComment(BaseModel):
 class GenerationRequest(BaseModel):
     objective: str = Field(min_length=3, max_length=500)
     prompt: str = Field(default="", max_length=100000)
+    # Edit and repair send the screen's current OpenUI Lang; the model answers with a patch of changed statements.
+    mode: Literal["new", "edit", "repair"] = "new"
+    current: str = Field(default="", max_length=40000)
+    errors: str = Field(default="", max_length=6000)
 
 
 class RankingRequest(BaseModel):
@@ -635,8 +640,10 @@ def squad_assessment(request: SquadAssessmentRequest):
     if len({slot.slot for slot in request.slots}) != len(request.slots):
         raise HTTPException(422, "Each squad position can be assigned once")
     for slot in request.slots:
-        if slot.position not in PRESETS or slot.player not in known or known[slot.player]["Position"] != slot.position:
+        if slot.position not in PRESETS or slot.player not in known:
             raise HTTPException(422, "Choose a player from the assigned position")
+    # A player covering another line (e.g. a midfielder up front in a thin squad) is scored in their own position.
+    request.slots = [slot.model_copy(update={"position": known[slot.player]["Position"]}) for slot in request.slots]
     assigned = {slot.player for slot in request.slots}
     ranked = {position: rank_players(metadata, stats, position, 450, 0, {}, len(metadata), number)["results"] for position in {slot.position for slot in request.slots}}
     output = []
@@ -759,14 +766,21 @@ def club_eleven(club: str, formation: str = "4-3-3"):
     for row in sorted(squad, key=lambda row: -(number(stats.get(row["Player Name"], {}).get("Minutes")) or 0)):
         by_role.setdefault(row["Position"], []).append(row["Player Name"])
     roles = formation_roles(formation)
-    used: dict[str, int] = {}
-    slots = []
-    for index, role in enumerate(roles):
-        pool = by_role.get(role, [])
-        pick = pool[used.get(role, 0)] if used.get(role, 0) < len(pool) else ""
-        used[role] = used.get(role, 0) + 1
-        if pick:
-            slots.append(SquadSlot(slot=index, position=role, player=pick))
+    position_of = {row["Player Name"]: row["Position"] for row in squad}
+    neighbours = {"FWD": ["MID"], "MID": ["FWD", "DEF"], "DEF": ["MID"], "GKP": []}
+    taken: set[str] = set()
+    picks: dict[int, str] = {}
+    # Fill every slot from its own line first; thin lines then borrow the next most-used neighbour,
+    # who is still scored in their own position.
+    for lines_for in (lambda role: [role], lambda role: neighbours[role]):
+        for index, role in enumerate(roles):
+            if index in picks:
+                continue
+            pick = next((name for line in lines_for(role) for name in by_role.get(line, []) if name not in taken), "")
+            if pick:
+                taken.add(pick)
+                picks[index] = pick
+    slots = [SquadSlot(slot=index, position=position_of[name], player=name) for index, name in sorted(picks.items())]
     assessment = squad_assessment(SquadAssessmentRequest(slots=slots)) if slots else {"positions": [], "method": ""}
     return {"club": club, "formation": formation, "squad": {str(slot.slot): slot.player for slot in slots}, **assessment}
 
@@ -812,6 +826,8 @@ def question_brief(objective: str) -> str:
         lines.append(f"- {label}: " + "; ".join(f"{row['name']} ({row['club']}, age {row['age'] or '?'}, score {row['score']}, best: {row['evidence'][0]['metric']} {row['evidence'][0]['per90']}/90)" for row in ranked if row["evidence"]) + ".")
     if club:
         lines.append("Caveat: squad scores use per-90 volume stats, so players in dominant or low-block teams can be under- or over-rated. Present weak spots as where to scout next, not as final verdicts.")
+    if any(word in objective.casefold() for word in ("£", "$", "€", "budget", "fee", "price", "cost", "million", "window", "afford")):
+        lines.append("- Transfer fees, wages and market values are NOT in this dataset. Never invent prices or budgets; say fees are outside the data and plan by need, age and performance instead.")
     lines.append(f"Detected: players={players or 'none'}, club={club or 'none'}, position={position or 'none'}, max_age={max_age or 'none'}. Positions in this dataset are GKP, DEF, MID, FWD; wingers such as Saka are listed as MID.")
     return "\n".join(lines)
 
@@ -823,10 +839,22 @@ def model_request(request: GenerationRequest, stream: bool) -> urllib.request.Re
         "stream": stream,
         "messages": [
             {"role": "system", "content": request.prompt + "\n\n" + question_brief(request.objective) + "\n\nReturn OpenUI Lang only, no code fences or prose."},
-            {"role": "user", "content": request.objective},
+            {"role": "user", "content": model_task(request)},
         ],
     }).encode()
     return urllib.request.Request("https://api.thesys.dev/v1/chat/completions", data=body, headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json"})
+
+
+def model_task(request: GenerationRequest) -> str:
+    if request.mode == "edit" and request.current:
+        return (f"The screen currently shown is this OpenUI Lang program:\n{request.current}\n\n"
+                f"Edit request: {request.objective}\n\nOutput ONLY the statements that change or are new (a patch). "
+                "Reuse existing statement names. Update root's headline/summary if the answer changes.")
+    if request.mode == "repair" and request.current:
+        return (f"This OpenUI Lang program failed to render:\n{request.current}\n\n"
+                f"The renderer reported:\n{request.errors}\n\n"
+                "Output ONLY the corrected statements (a patch) so every listed error is fixed. Keep everything else unchanged.")
+    return request.objective
 
 
 def strip_fences(program: str) -> str:

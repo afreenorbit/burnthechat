@@ -43,7 +43,9 @@ def test_squad_assessment_identifies_lowest_scoring_role():
     assert positions[0]["player"] == weakest["name"]
     assert positions[0]["score"] <= positions[1]["score"]
     assert all(candidate["name"] not in {strongest["name"], weakest["name"]} for candidate in positions[0]["alternatives"])
-    assert client.post("/api/squad-assessment", json={"slots": [{"slot": 0, "position": "FWD", "player": strongest["name"]}]}).status_code == 422
+    covering = client.post("/api/squad-assessment", json={"slots": [{"slot": 0, "position": "FWD", "player": strongest["name"]}]})
+    assert covering.status_code == 200 and covering.json()["positions"][0]["position"] == "DEF"
+    assert client.post("/api/squad-assessment", json={"slots": [{"slot": 0, "position": "FWD", "player": "Nobody"}]}).status_code == 422
 
 
 def test_saved_research_and_report_escape(tmp_path, monkeypatch):
@@ -212,3 +214,13 @@ def test_generate_stream_without_model_key(monkeypatch):
     monkeypatch.setenv("THESYS_API_KEY", "")
     response = TestClient(service.app).post("/api/generate/stream", json={"objective": "Build a 4-3-3 squad"})
     assert response.status_code == 200 and response.headers["x-dugout-mode"] == "local" and "Tactics(" in response.text
+
+
+def test_edit_and_repair_requests_send_the_current_program_as_a_patch_task():
+    program = 'root = Answer("x", "y", [], [])'
+    edit = service.model_task(service.GenerationRequest(objective="Only players under 23", mode="edit", current=program))
+    assert program in edit and "Only players under 23" in edit and "ONLY the statements" in edit
+    repair = service.model_task(service.GenerationRequest(objective="Tell me about Cole Palmer", mode="repair", current=program, errors="- chart: Unknown component"))
+    assert "Unknown component" in repair and program in repair
+    assert service.model_task(service.GenerationRequest(objective="Best defenders")) == "Best defenders"
+    assert "NOT in this dataset" in service.question_brief("Plan Man United's summer window with a budget")

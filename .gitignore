@@ -14,3 +14,7 @@ demo/contact-sheet.png
 demo/final-contact-sheet.png
 demo/endcard.png
 artifacts/
+
+# demo video build
+demo/video/node_modules/
+demo/video/out/
